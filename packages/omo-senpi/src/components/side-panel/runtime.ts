@@ -1,4 +1,4 @@
-import { homedir } from "node:os"
+import { userHomeDir } from "@oh-my-opencode/utils/home-directory"
 
 import { isAutoAgentValue, resolveAutoIdentity, resolveMemoryIdentity } from "@oh-my-opencode/memory-core"
 import type { OmoSidePanelSettings } from "@oh-my-opencode/omo-config-core"
@@ -404,7 +404,7 @@ export function createSidePanelController(
               ...(memory === undefined ? {} : { memory }),
               ...(usage === undefined ? {} : { usage: usage.snapshot() }),
               ...dagPart(settings.sections.dag),
-              home: homedir(),
+              home: userHomeDir(),
             },
             width,
           ),

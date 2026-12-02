@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path"
 
+import { THREAD_METADATA_MAX_BYTES } from "../gateway/constants"
 import { toThreadAddressEntries } from "../address-book"
 import { checkNameConflict } from "../addressing"
 import type {
@@ -17,11 +18,13 @@ import { createdDeviceRow } from "../remote/address-book"
 import type { LocalExisting } from "../remote/cross-device"
 import { claimCreatedAlias, planCreate, withAlias } from "../remote/lazy-ops"
 import { threadLink } from "../thread-link"
-import { recordThreadCreator } from "../tools/extension-tools"
+import { recordThreadCreator, resolveCallerDurableId } from "../tools/extension-tools"
+import { thisDeviceId } from "../remote/this-device"
 import { resolveAddress } from "../address/lazy"
 import {
   addressBook,
   failure,
+  noteCause,
   sendAddressBook,
   sendBookFor,
   summary,
@@ -36,6 +39,8 @@ import { locateControl } from "./locate"
 import type { PromptStart } from "./prompt-start"
 import { controlRefusalOf } from "./port"
 import { createdThreadId, type HostedThread, type SessionOpenOutcome } from "./session-host"
+import type { ThreadWorktree } from "../worktree/thread-worktree"
+import { recordReopen } from "../retired"
 
 /** The longest untyped rename error kept as `local_name_unavailable_reason`, in code points; longer ones end in an ellipsis. */
 const RENAME_REASON_MAX_CHARS = 300
@@ -92,6 +97,8 @@ export async function createThread(
       "Pass the new thread's first message as prompt, or drop prompt and pass name to open an empty named thread.",
       { field: "prompt" },
     )
+  const metadataRefused = metadataRefusal(value)
+  if (metadataRefused !== undefined) return metadataRefused
   // #14050: a new thread with no first prompt and no name is an empty session nobody asked for; refuse it as data.
   const named = (value.name?.trim() ?? "") !== "" || (value.alias?.trim() ?? "") !== ""
   if (value.thread === undefined && value.fork_from === undefined && value.prompt === undefined && !named)
@@ -101,12 +108,17 @@ export async function createThread(
       "Pass prompt (the new thread's first message) or name, or pass thread to open an existing thread.",
     )
   // #14060: an earlier run under this key failed after it may have made a thread. It is re-run only when the thread
-  // the key derives is on this device; otherwise (a create on another device, a host that ignored the derived id)
+  // the key derives is found: on this device, or (a create on another device) in that device's listing, where the
+  // retry finishes it and opens nothing. Otherwise (a host that ignored the derived id, a device that does not list it)
   // a thread may exist that nothing here can find, so the retry is refused as any other uncertain operation is.
+  let retriesElsewhere = false
   if (retrying !== undefined) {
     const derived = await existingHere(options, current, createdThreadId(callerId, operationId), callerId)
-    if (derived.kind !== "live" && derived.kind !== "file") return uncertainFailure(retrying.error_note)
+    retriesElsewhere = derived.kind !== "live" && derived.kind !== "file"
   }
+  const stillUncertain = () => uncertainFailure(retrying?.error_note ?? null)
+  // #14569: the worktree the first run made on the far device, kept in its uncertain answer, is the adopted thread's own.
+  const firstWorktree = keptWorktree(retrying?.error_note)
   // The session the open answered, with its listing key: a first prompt to a thread on another device needs it.
   let opened: HostedThread | undefined
   const made = await (async (): Promise<ThreadToolResult> => {
@@ -145,6 +157,8 @@ export async function createThread(
       },
       existing: (address) => existingHere(options, current, address, callerId),
     })
+    if (retriesElsewhere && (plan.kind === "done" || !plan.creates || plan.host.adopt === undefined))
+      return stillUncertain()
     if (plan.kind === "done") {
       // A thread live already answers from placement (deduplicated); its prompt, if any, still goes to it (#14335).
       if (plan.thread !== undefined && plan.result.kind === "ok") opened = plan.thread
@@ -153,12 +167,15 @@ export async function createThread(
     // An alias no account holds names the thread on its device instead (#13104); a given name wins.
     // Trimmed like thread_rename's alias-as-name, so " x " and "x" name the thread the same way.
     const name = plan.localAlias === undefined ? value.name : (value.name ?? value.alias?.trim())
-    // #14060: a new thread on this device is created under an id derived from this call's idempotency key, so a
-    // create whose reply was lost (the connection closed after the host made the session) is found again: on the
-    // spot, and by a retry under the same key, which reopens or reuses that thread and admits its prompt once.
-    const createdId =
-      plan.creates && plan.host.device === undefined ? createdThreadId(callerId, operationId) : undefined
-    const earlier = createdId === undefined ? undefined : await existingHere(options, current, createdId, callerId)
+    // #14060: a new thread, on this device or another, is created under an id derived from this call's idempotency
+    // key, so a create whose reply was lost (the connection closed, or the call's budget ran out, after the host made
+    // the session) is found again: on the spot, and by a retry under the same key, which reopens or reuses that thread
+    // and admits its prompt once. Another device's host finds it in that device's listing (SessionHost.adopt).
+    const createdId = plan.creates ? createdThreadId(callerId, operationId) : undefined
+    const earlier =
+      createdId === undefined || plan.host.device !== undefined
+        ? undefined
+        : await existingHere(options, current, createdId, callerId)
     const deduplicated = earlier?.kind === "live" || earlier?.kind === "file"
     // The thread an earlier run made may already carry this name: it is this create's own thread, not a conflict.
     // A reopen checks its name after the open, against every thread but itself (keepName): its own name is no conflict.
@@ -166,7 +183,9 @@ export async function createThread(
     const checksNameBeforeOpen = plan.creates || plan.host.device !== undefined
     if (checksNameBeforeOpen && name !== undefined && !deduplicated) {
       const conflict = checkNameConflict(
-        (await plan.host.visible()).filter((thread) => thread.thread_id !== plan.reopenedId),
+        (await plan.host.visible()).filter(
+          (thread) => thread.thread_id !== plan.reopenedId && thread.thread_id !== createdId,
+        ),
         name,
       )
       if (conflict.kind === "error") return { kind: "error", error: conflict } as ThreadToolResult
@@ -177,7 +196,7 @@ export async function createThread(
     const kept = plan.creates ? undefined : (name ?? plan.previousName)
     const openName = plan.creates ? name : plan.host.device === undefined ? undefined : kept
     const reopened = async (): Promise<SessionOpenOutcome | undefined> => {
-      if (createdId === undefined) return undefined
+      if (createdId === undefined || plan.host.device !== undefined) return undefined
       const found = await existingHere(options, await view(), createdId, callerId)
       if (found.kind === "live") return { kind: "ok", thread: found.thread }
       return found.kind === "file" ? await plan.host.open(fileOpen(found)) : undefined
@@ -185,11 +204,28 @@ export async function createThread(
     let outcome: SessionOpenOutcome
     if (earlier?.kind === "live") outcome = { kind: "ok", thread: earlier.thread }
     else if (earlier?.kind === "file") outcome = await plan.host.open(fileOpen(earlier))
-    else
+    else if (retriesElsewhere) {
+      const found =
+        createdId === undefined
+          ? undefined
+          : await plan.host.adopt?.(
+              {
+                durableSessionId: createdId,
+                ...(openName === undefined ? {} : { name: openName }),
+                ...(firstWorktree === undefined ? {} : { worktree: firstWorktree }),
+              },
+              { confirmReach: true },
+            )
+      if (found === undefined) return stillUncertain()
+      outcome = found
+    } else
       try {
+        const openedBy = plan.creates ? await openerOf(options, current, callerId) : undefined
         outcome = await plan.host.open(
           {
             ...plan.request,
+            ...(openedBy === undefined ? {} : { openedBy }),
+            ...(plan.creates && value.metadata !== undefined ? { metadata: value.metadata } : {}),
             ...(openName === undefined ? {} : { name: openName }),
             ...(plan.creates && loaded !== undefined ? { initialSkills: loaded } : {}),
             ...(preset === undefined ? {} : { permissionPreset: preset }),
@@ -206,13 +242,17 @@ export async function createThread(
       }
     if (outcome.kind === "error") return outcome
     opened = outcome.thread
+    // An explicit reopen is the one way a retired thread runs again (`retired.ts`).
+    const sessions = options.sessionsDirectory?.()
+    if (!plan.creates && plan.reopenedId !== undefined && sessions !== undefined)
+      recordReopen(sessions, plan.reopenedId, options.store.now())
     const created: ThreadToolResult = {
       ...openedResult(outcome.thread, deduplicated),
       ...(plan.creates && loaded !== undefined ? { requested_skills: loaded } : {}),
       ...workspaceNote(outcome.thread, callerCwd),
     }
     const recorded = plan.creates
-      ? await recordThreadCreator(options, current, callerId, created)
+      ? await recordThreadCreator(options, current, callerId, created, value.metadata)
       : plan.host.device === undefined
         ? await keepName(options, created, kept, outcome.thread, await plan.host.visible(), callerId, view)
         : created
@@ -282,14 +322,14 @@ async function promptThatRan(
       ...prompt,
       next_action: `The prompt is stored${local ? "" : ` on device ${thread.device}`} and runs when ${thread.thread_id} wakes: do not send it again. Check it with thread_read (tool.thread_read({ thread }) in an eval cell).`,
     }
-  if (!local && delivery.kind === "queued") return prompt
+  if (!local && delivery.kind === "queued") return behindCap(prompt, thread)
   const waited =
     local && prompt.delivery_id !== undefined ? await context.awaitPromptStart(prompt.delivery_id) : undefined
   if (waited?.kind === "started") return { ...prompt, delivery: waited.delivery }
   if (waited?.kind === "queued") {
     const position = delivery.kind === "queued" ? delivery.queue_position : 1
     const waiting = waited.waiting_on === undefined ? {} : { waiting_on: waited.waiting_on }
-    return { ...prompt, delivery: { kind: "queued", queue_position: position, ...waiting } }
+    return behindCap({ ...prompt, delivery: { kind: "queued", queue_position: position, ...waiting } }, thread)
   }
   const state = waited?.kind === "not_started" ? waited.state : delivery.kind
   const waitingOn = delivery.kind === "queued" ? delivery.waiting_on : undefined
@@ -307,6 +347,20 @@ async function promptThatRan(
         ...(waitingOn === undefined ? {} : { waiting_on: waitingOn }),
       },
     ),
+  }
+}
+
+/**
+ * A first prompt the engine-turn cap holds (senpi#7138) runs only when a person sends a message or resumes the thread,
+ * and a resend would deliver it twice: the answer says so.
+ */
+function behindCap(prompt: ThreadCreatePrompt, thread: HostedThread): ThreadCreatePrompt {
+  if ("error" in prompt || prompt.delivery.kind !== "queued") return prompt
+  const wait = prompt.delivery.waiting_on
+  if (wait?.kind !== "engine_turn_cap") return prompt
+  return {
+    ...prompt,
+    next_action: `The prompt is recorded but ${thread.thread_id} paused its automatic turns (${wait.reason} at ${wait.count}): it runs when a person sends it a message or resumes it. Do not send it again; check it with thread_read (tool.thread_read({ thread }) in an eval cell).`,
   }
 }
 
@@ -497,3 +551,53 @@ const fileOpen = (file: Extract<LocalExisting, { readonly kind: "file" }>) => ({
   sessionPath: file.sessionPath,
   ...(file.cwd === undefined ? {} : { cwd: file.cwd }),
 })
+
+/** The worktree an uncertain create's first answer kept (its receipt note, `uncertainNote`), when it names a whole one. */
+function keptWorktree(note: string | null | undefined): ThreadWorktree | undefined {
+  const kept = note === null || note === undefined ? undefined : noteCause(note).details?.["worktree"]
+  if (typeof kept !== "object" || kept === null) return undefined
+  const { path, branch, base, repository } = kept as Record<string, unknown>
+  return typeof path === "string" &&
+    typeof branch === "string" &&
+    typeof base === "string" &&
+    typeof repository === "string"
+    ? (kept as ThreadWorktree)
+    : undefined
+}
+
+/** `metadata` only for a new thread, at most 4 KB as JSON: refused before anything opens (#15221 row 25). */
+function metadataRefusal(value: ThreadCreateInput): ThreadToolResult | undefined {
+  if (value.metadata === undefined) return undefined
+  if (value.thread !== undefined)
+    return failure(
+      "invalid_arguments",
+      "metadata applies only to a new thread; nothing was opened.",
+      "Drop metadata to open an existing thread, or leave thread unset to create one.",
+      { field: "metadata" },
+    )
+  const json = JSON.stringify(value.metadata)
+  const bytes = json === undefined ? 0 : Buffer.byteLength(json, "utf8")
+  if (json !== undefined && bytes <= THREAD_METADATA_MAX_BYTES) return undefined
+  return json === undefined
+    ? failure("invalid_arguments", "metadata must be a JSON value.", "Pass a JSON value as metadata.", {
+        field: "metadata",
+      })
+    : failure(
+        "metadata_too_large",
+        `metadata is ${bytes} bytes as JSON; the limit is ${THREAD_METADATA_MAX_BYTES}. Nothing was created.`,
+        "Store a smaller value and keep the rest in a file the thread can read.",
+        { field: "metadata", bytes, limit: THREAD_METADATA_MAX_BYTES },
+      )
+}
+
+/** The session making a create and its device, carried on the open so the hosting device records the opener (#15221 row 25). */
+async function openerOf(
+  options: ThreadToolSurfaceOptions,
+  view: ThreadHostView,
+  callerId: string,
+): Promise<{ readonly thread: string; readonly device: string } | undefined> {
+  const thread = resolveCallerDurableId(options, view, callerId)
+  if (thread === undefined) return undefined
+  const here = await thisDeviceId(options.remote)
+  return "device" in here ? { thread, device: here.device } : undefined
+}

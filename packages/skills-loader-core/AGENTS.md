@@ -20,6 +20,17 @@ Reference centrality is unmeasured.
 | Change skill configuration | `src/config/` | Source schema and Git environment prefix |
 | Change source policy | `src/AGENTS.md` | Containment, matching and disabled names |
 
+## SUBSYSTEMS
+| Area | Purpose | Sub-AGENTS.md |
+|------|---------|---------------|
+| `features/opencode-skill-loader/` | Multi-source SKILL.md discovery, parse, merge, deduplication | [src/features/opencode-skill-loader/AGENTS.md](src/features/opencode-skill-loader/AGENTS.md) |
+| `features/builtin-skills/` | Built-in skill catalog (git, browser variants, frontend, debugging, visual-qa, security, review-work, team-mode) | [src/features/builtin-skills/AGENTS.md](src/features/builtin-skills/AGENTS.md) |
+| `features/opencode-runtime-skills/` | Runtime security skill source (security-research, security-review) | — |
+| `tools/skill/` | Skill name matching and scope priority sorting | — |
+| `hooks/auto-slash-command/` | Slash command detection and processed command store | — |
+| `shared/` | Skill path resolver, config dir discovery, plugin identity, shell env | — |
+| `config/` | Git env prefix and skills config schema | — |
+
 ## CONVENTIONS
 - Package identity is `@oh-my-opencode/skills-loader-core`; it is a private workspace.
 - Subpaths expose loader, builtin/runtime skills, skill matching, auto-slash-command, shared and config modules.

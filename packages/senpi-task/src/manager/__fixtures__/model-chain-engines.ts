@@ -4,9 +4,8 @@ import { join } from "node:path"
 import { Transform } from "node:stream"
 import { fileURLToPath } from "node:url"
 
-import { loadSenpiBarrel, senpiProbeHost, senpiRpcClient } from "../../lazy/senpi-barrel"
 import { RpcHostRunner } from "../../runners/rpc-host"
-import { HostSessionClient, type HostSessionClientPorts } from "../../runners/rpc-host/session-client"
+import { HostSessionClient } from "../../runners/rpc-host/session-client"
 import { shortSocketDir } from "../../runners/rpc-host/short-socket-dir.test-support"
 import { buildRpcSpawn } from "../../runners/rpc/spawn"
 import { RpcProcessRunner } from "../../runners/rpc-process"
@@ -73,7 +72,9 @@ export async function startEngineRunner(kind: EngineRunnerKind, input: EngineInp
   }
   try {
     const engine =
-      kind === "process" ? processEngine(env, input.hiddenCapabilities ?? []) : await hostEngine(input.root, env)
+      kind === "process"
+        ? processEngine(env, input.hiddenCapabilities ?? [])
+        : await hostEngine(input.root, env, agentDir)
     return {
       runner: engine.runner,
       calls: providers.calls,
@@ -121,26 +122,6 @@ function processEngine(env: Readonly<Record<string, string>>, hiddenCapabilities
       await Promise.all(children.splice(0).map(stopChild))
       // A chain that was not applied makes any model-call assertion meaningless, so it fails the case by name.
       if (warnings.length > 0) throw new Error(`process runner warned: ${warnings.join("; ")}`)
-    },
-  }
-}
-
-/**
- * Ports for a host session whose client and protocol probe both read the endpoint key record the host
- * published. Each call resolves a key root, and the default root is the ambient agent dir (under the
- * test preload, the hermetic home), which never holds THIS host's launch record, so the fixture pins
- * the host's own agent dir: an enforcing host refuses a keyless client instead of admitting it on grace.
- */
-async function hostSessionPorts(keyRoot: string): Promise<HostSessionClientPorts> {
-  await loadSenpiBarrel()
-  const RpcClient = senpiRpcClient()
-  const probeHost = senpiProbeHost()
-  return {
-    createClient: async (options) => new RpcClient({ socketPath: options.socketPath, onDisconnect: options.onDisconnect, keyRoot }),
-    probeProtocolInfo: (socketPath) => {
-      // The probe port type predates the engine's `keyRoot` option; the same argument object carries it.
-      const input = { socket: socketPath, keyRoot }
-      return probeHost(input)
     },
   }
 }
@@ -210,18 +191,22 @@ export async function startSocketHost(root: string, engineEnv: Readonly<Record<s
   return { socket, pid: host.pid ?? 0, stop }
 }
 
-async function hostEngine(root: string, engineEnv: Readonly<Record<string, string>>): Promise<Engine> {
+async function hostEngine(
+  root: string,
+  engineEnv: Readonly<Record<string, string>>,
+  agentDir: string,
+): Promise<Engine> {
   const { socket, pid, stop } = await startSocketHost(root, engineEnv)
-  const ports = await hostSessionPorts(engineEnv["SENPI_CODING_AGENT_DIR"])
   const clients: HostSessionClient[] = []
   const runner = new RpcHostRunner({
-    createClient: (socketPath) => {
-      const client = new HostSessionClient({ socketPath, ports })
+    createClient: (socketPath, _taskId, keyRoot) => {
+      const client = new HostSessionClient({ socketPath, keyRoot })
       clients.push(client)
       return client
     },
     policy: "upgrade",
-    agentDir: join(root, "host-index"),
+    // As in production, the runner's agent dir is the one its host was launched in (and wrote its launch key to).
+    agentDir,
     env: {},
     heartbeatIntervalMs: 60_000,
     closeGraceMs: 50,

@@ -6,6 +6,11 @@
 
 Hand-authored, cross-harness skill bundle shared between the OpenCode and Codex editions. Mostly authored skill data, with skill-owned scripts/assets when required and no transform inside the package. `index.mjs` exports `sharedSkillsRootPath()` returning the absolute path to `skills/`; it probes `SKILLS_PROBE_SPECIFIERS` (`./skills/`, `../skills/`, `../../skills/`) nearest-first and returns the first that exists, falling back to the sibling path. The three levels cover `dist/index.js` (sibling), `dist/cli/index.js` (parent), and the Codex marketplace layout `plugins/omo/dist/cli/` (grandparent). Package: `@oh-my-opencode/shared-skills` (`files`: `index.mjs`, `index.d.ts`, `skills`).
 
+## SKILLS (20 under `skills/<name>/`)
+
+`programming`, `debugging`, `eval-integrity`, `frontend`, `visual-qa`, `ast-grep`, `coding-agent-sessions`, `data-scientist`, `git`, `github`, `refactor`, `review-work`, `ulw-execute`, `ulw-plan`, `ulw-research`, `init-deep`, `remove-ai-slops`, `lsp-setup`, `ultimate-browsing`, `browser`.
+
+## WHERE TO LOOK
 ## WHERE TO LOOK
 
 | Task | Location | Notes |
@@ -14,8 +19,6 @@ Hand-authored, cross-harness skill bundle shared between the OpenCode and Codex 
 | Edit authored instructions | `skills/<name>/SKILL.md` | 19 shared skill routers |
 | Materialize pinned frontend references | `scripts/frontend-refs-manifest.mjs`, `scripts/materialize-frontend-refs.mjs` | Submodules remain outside shipped skills |
 | Check research deliverable gates | `skills/ulw-research/scripts/` | Zero-dependency Node CLI |
-
-`programming`, `debugging`, `eval-integrity`, `frontend`, `visual-qa`, `ast-grep`, `coding-agent-sessions`, `data-scientist`, `git-master`, `refactor`, `review-work`, `ulw-execute`, `ulw-plan`, `ulw-research`, `init-deep`, `remove-ai-slops`, `lsp-setup`, `ultimate-browsing`, `browser`.
 
 `browser` carries a staged runtime: `stage-omowright-runtime.mjs` bundles the root `omowright` devDependency (one ESM file plus its `page-bundle.js` and a digest manifest) into `skills/browser/runtime/omowright/` at build/prepack time (`materialize-shared-upstreams.mjs` calls it). The directory is gitignored and packed through the skill's `.npmignore`; `--check` is the freshness gate. Every shipped browser instruction (visual-qa, debugging, frontend, review-work, ulw-*, ultimate-browsing Tier 2, the ultrawork directives) routes to that runtime through the skill's `scripts/omowright.mjs` loader.
 

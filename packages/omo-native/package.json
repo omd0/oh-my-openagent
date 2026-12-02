@@ -1,12 +1,19 @@
 {
   "name": "omo-ai",
-  "version": "5.1.82",
+  "version": "5.1.90",
   "type": "module",
   "description": "OmO Native - the standalone omo command with the OMO extension built in: bun add -g omo-ai",
   "bin": {
     "omo": "bin/omo.js",
     "pi": "bin/omo.js",
     "oh-my-openagent": "bin/omo.js"
+  },
+  "exports": {
+    "./remote": {
+      "types": "./bin/lib/remote-sdk.generated.d.ts",
+      "default": "./bin/lib/remote-sdk.generated.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "bin",
@@ -19,7 +26,7 @@
     "postinstall": "node bin/senpi-patch.mjs"
   },
   "dependencies": {
-    "@code-yeongyu/senpi": "2026.11.23"
+    "@code-yeongyu/senpi": "2026.11.30-3"
   },
   "repository": {
     "type": "git",

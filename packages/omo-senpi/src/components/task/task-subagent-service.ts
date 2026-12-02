@@ -239,8 +239,7 @@ function requireTaskAccepted(outcome: SendOutcome): void {
     case "failed":
     case "capacity_deferred":
     case "stale":
-    case "not_continuable":
-    case "scope_denied": throw new Error(`Message not sent: ${outcome.reason}`)
+    case "not_continuable": throw new Error(`Message not sent: ${outcome.reason}`)
     case "one_shot_agent": throw new Error(outcome.message)
     case "not_found": throw new Error(`Message not sent: ${outcome.reason}. ${outcome.suggestion}`)
     default: throw new Error(`Message not sent: unsupported task send outcome "${outcome.kind}".`)

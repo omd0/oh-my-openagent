@@ -4,15 +4,23 @@ import { workspaceEntries } from "../addressing"
 import { resolveAddress } from "../address/lazy"
 import { rowKey } from "@oh-my-opencode/thread-address-core"
 import { createRelayControl } from "../remote/lazy-ops"
-import { sendBookFor, targetSession } from "../tools/internals"
+import type { RemoteSessionRow } from "../remote/ports"
+import { addressBook, failure, sendBookFor, targetSession } from "../tools/internals"
 import type { ThreadHostView, ThreadToolSurfaceOptions } from "../tools/ports"
 import { createLocalControl } from "./local-control"
 import type { SessionControl } from "./port"
 
 export type LocatedControl =
-  | { readonly kind: "control"; readonly control: SessionControl }
+  | { readonly kind: "control"; readonly control: SessionControl; readonly row?: RemoteSessionRow }
   /** The address names a thread no engine holds live: its session file here, or an ended session on another device. */
-  | { readonly kind: "not_live"; readonly thread_id: string; readonly title: string; readonly device?: string }
+  | {
+      readonly kind: "not_live"
+      readonly thread_id: string
+      readonly title: string
+      readonly device?: string
+      /** The ended row of a session another device holds; a read reopens it there (omo#14799). */
+      readonly row?: RemoteSessionRow
+    }
   | { readonly kind: "error"; readonly result: ThreadToolResult }
 
 /**
@@ -42,11 +50,26 @@ export async function locateControl(
   if (resolved.where.kind === "device" && options.remote !== undefined) {
     const row = resolved.where.row
     if (row.state === "ended")
-      return { kind: "not_live", thread_id: rowKey(row), title: escapeForDisplay(row.title), device: row.device }
-    return { kind: "control", control: createRelayControl(options.remote, row) }
+      return { kind: "not_live", thread_id: rowKey(row), title: escapeForDisplay(row.title), device: row.device, row }
+    return { kind: "control", control: createRelayControl(options.remote, row), row }
   }
   const session = targetSession(current, resolved.thread)
-  if (session === undefined) return { kind: "not_live", thread_id: resolved.thread, title: resolved.entry.name }
+  if (session === undefined) {
+    // A thread whose endpoint answered but was refused for its host's identity is not ended: the refusal is the answer.
+    const refusal = addressBook(options, current).find((entry) => entry.thread_id === resolved.thread)?.identity_refusal
+    if (refusal !== undefined) throw refusal
+    return { kind: "not_live", thread_id: resolved.thread, title: resolved.entry.name }
+  }
+  if (session.status === "opening")
+    return {
+      kind: "error",
+      result: failure(
+        "host_unavailable",
+        `Thread ${resolved.thread} is opening on its host and cannot accept controls yet.`,
+        "Retry once the thread is open.",
+        { thread: resolved.thread, reason: "session_opening" },
+      ),
+    }
   return {
     kind: "control",
     control: createLocalControl(options, session, resolved.thread, resolved.entry.name, () =>
