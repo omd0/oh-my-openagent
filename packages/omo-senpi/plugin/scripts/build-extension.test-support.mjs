@@ -39,6 +39,7 @@ export function outputPathsIn(root) {
     claimReceiptOutputPath: join(root, "omo-claim-receipt.js"),
     computerUseOutputPath: join(root, "omo-computer-use.js"),
     filePickerRuntimeOutputPath: join(root, "omo-file-picker.js"),
+    modelProfileOutputPath: join(root, "omo-model-profile.js"),
     gatewayStoreWorkerOutputPath: join(root, "gateway-store-worker.mjs"),
     threadSdkOutputPath: join(root, "runtime", "thread-sdk", "sdk.js"),
   }

@@ -258,7 +258,7 @@ Because this is your own configuration, `deep-low` stays on the list even on a m
 
 ## How model resolution works
 
-For the main agent, resolution happens once, at session start (`packages/omo-senpi/src/components/model-profile/index.ts`). It runs for OmO Desktop and headless sessions. The interactive TUI skips it, so a TUI session keeps the model it started with, or the one Senpi's recommended-model switch moved it to, whatever `model_profile` says.
+For the main agent, automatic resolution runs once, at session start (`packages/omo-senpi/src/components/model-profile/index.ts`). It runs for OmO Desktop and headless sessions. The interactive TUI skips automatic selection, but you can still switch profiles during the session with `/profile`.
 
 ```
 1. --model flag or scoped model    -> kept as is; the profile never runs
@@ -269,6 +269,15 @@ For the main agent, resolution happens once, at session start (`packages/omo-sen
 ```
 
 Mid-session model failures follow the harness's own retry chains, not the profile and not the delegation chains below.
+
+### Switch profiles in the current session
+
+- `/profile` lists the available profile names.
+- `/profile fast` (or a message containing only `Fast`) selects the first available GPT Sol Fast model. It does not fall back to regular Sol.
+- `/profile set quick openai/gpt-6.2-sol-fast:medium openai/gpt-6.1-sol-fast:medium` creates or edits `quick` and tries to activate it immediately. Candidates are tried left to right. You can switch back to it with `/profile quick` or by sending `quick` on its own.
+- `/profile clear` removes temporary profiles and restores the model and reasoning from before the first profile switch, if that model is still available.
+
+You can also ask the main agent to create or edit a temporary profile. Its `model_profile` tool saves the profile without interrupting the current turn; activate it by typing its name or using `/profile <name>`. Temporary definitions stay in the running session and are not written to `omo.json`. Switching changes only the main session, not its subagents.
 
 For every delegated child (a category or a curated agent), omo tries the chain's rungs in order and takes the first model your connected providers can serve:
 

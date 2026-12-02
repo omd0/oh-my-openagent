@@ -173,11 +173,14 @@ function harness(
     agentDir,
     modelRegistry: registry(models, auth, credentials, runtimeKeyProviders, droppedFromFind),
     sessionManager: { getSessionId: () => sessionId },
+    model: OPUS,
+    thinkingLevel: "high",
+    isIdle: () => true,
     ui: { notify: (message: string, type?: string) => void notices.push({ message, type }) },
   })
   const start = (payload: Record<string, unknown>, sessionId?: string, mode?: string) =>
     pi.dispatch("session_start", { type: "session_start", ...payload }, eventCtx(sessionId, mode))
-  return { pi, logs, notices, agentDir, start }
+  return { pi, logs, notices, agentDir, start, eventCtx }
 }
 
 const STARTUP = { reason: "startup", initialModelProvenance: "settings" }
@@ -203,6 +206,41 @@ function appliedContent(pi: ProfileExtensionAPI): string {
 }
 
 describe("createModelProfileComponent", () => {
+  test("#given direct and injected input #when only the user says Fast #then only that input switches the model", async () => {
+    const { pi, eventCtx } = harness({}, [OPUS, SOL_61_FAST])
+    const ctx = eventCtx()
+    const input = { text: "Fast", source: "rpc", attribution: "user" }
+    await pi.dispatch("input", { ...input, attribution: "agent" }, ctx)
+    await pi.dispatch("input", { ...input, text: "make this fast" }, ctx)
+    await pi.dispatch("input", { ...input, images: [{}] }, ctx)
+    expect(pi.sessionModels).toEqual([])
+    expect(await pi.dispatch("input", input, ctx)).toContainEqual({ action: "handled" })
+    expect(pi.sessionModels).toEqual([SOL_61_FAST])
+  })
+
+  test("#given a model tool creates a temporary chain #when slash selects and clears it #then fallback works and the original model is restored", async () => {
+    const { pi, eventCtx } = harness({}, [OPUS, SOL_61_FAST])
+    const ctx = eventCtx()
+    const execute = pi.tools.find((tool) => tool.name === "model_profile")?.execute
+    const handler = pi.commands.find((command) => command.name === "profile")?.options.handler
+    if (typeof execute !== "function" || typeof handler !== "function") throw new Error("Profile surfaces missing")
+
+    await execute("call-1", { name: "quick", models: ["openai/missing", `${SOL_61_FAST.provider}/${SOL_61_FAST.id}:low`] }, undefined, undefined, ctx)
+    expect(pi.sessionModels).toEqual([])
+    await handler("quick", ctx)
+    expect(pi.sessionModels).toEqual([SOL_61_FAST])
+    expect(pi.sessionThinkingLevels).toEqual(["low"])
+    await handler("clear", ctx)
+    expect(pi.sessionModels).toEqual([SOL_61_FAST, OPUS])
+    expect(pi.sessionThinkingLevels).toEqual(["low", "high"])
+    await handler("quick", ctx)
+    expect(pi.sessionModels).toEqual([SOL_61_FAST, OPUS])
+    await handler(`set quick ${SOL_61_FAST.provider}/${SOL_61_FAST.id}`, ctx)
+    expect(pi.sessionModels).toEqual([SOL_61_FAST, OPUS, SOL_61_FAST])
+    await handler("quick", eventCtx("session-2"))
+    expect(pi.sessionModels).toEqual([SOL_61_FAST, OPUS, SOL_61_FAST])
+  })
+
   test("#given a TUI session #when it starts #then no profile applies, set or unset", async () => {
     for (const config of [
       {},
@@ -967,15 +1005,14 @@ describe("createModelProfileComponent", () => {
   })
 
   test("#given other events #when they fire #then the component never touches the model", async () => {
-    const { pi, start } = harness({ model_profile: "daily-normal" })
+    const { pi, eventCtx } = harness({ model_profile: "daily-normal" })
+    const ctx = eventCtx()
 
-    await pi.dispatch("model_select", { model: KIMI }, {})
-    await pi.dispatch("agent_end", {}, {})
-    await pi.dispatch("session_shutdown", {}, {})
+    await pi.dispatch("model_select", { model: KIMI }, ctx)
+    await pi.dispatch("agent_end", {}, ctx)
+    await pi.dispatch("session_shutdown", {}, ctx)
 
     expect(pi.sessionModels).toEqual([])
-    expect(pi.handlers.map(({ event }) => event)).toEqual(["session_shutdown", "session_start"])
-    void start
   })
 })
 

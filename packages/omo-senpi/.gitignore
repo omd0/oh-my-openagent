@@ -33,6 +33,7 @@
 !/plugin/extensions/omo-wake.js
 !/plugin/extensions/omo-feedback.js
 !/plugin/extensions/omo-claim-receipt.js
+!/plugin/extensions/omo-model-profile.js
 !/plugin/extensions/omo.js
 !/plugin/extensions/reflection-persona.md
 /plugin/skills/
