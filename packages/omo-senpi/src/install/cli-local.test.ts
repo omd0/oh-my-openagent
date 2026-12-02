@@ -28,6 +28,7 @@ async function makePackagedPlugin(): Promise<string> {
   )
   await writeFixtureFile(join(pluginPath, "extensions", "omo-computer-use.js"), "export {}\n")
   await writeFixtureFile(join(pluginPath, "extensions", "omo-file-picker.js"), "export {}\n")
+  await writeFixtureFile(join(pluginPath, "extensions", "omo-model-profile.js"), "export {}\n")
   await writeFixtureFile(join(pluginPath, "extensions", "omo-memory-doctor.js"), "export {}\n")
   await writeFixtureFile(join(pluginPath, "extensions", "omo-memory-memfs.js"), "export {}\n")
   await writeFixtureFile(join(pluginPath, "extensions", "omo-memory-palace.js"), "export {}\n")

@@ -169,6 +169,7 @@ const feedbackEntryPath = join(packageRoot, "src", "components", "feedback", "ru
 const desktopToolkitEntryPath = join(packageRoot, "src", "components", "desktop-toolkit", "runtime.ts")
 const claimReceiptEntryPath = join(packageRoot, "src", "components", "claim-receipt", "runtime.ts")
 const filePickerRuntimeEntryPath = join(packageRoot, "src", "components", "file-picker", "runtime.ts")
+const modelProfileEntryPath = join(packageRoot, "src", "components", "model-profile", "runtime.ts")
 const memoryDoctorOutputPath = join(
   process.env.OMO_SENPI_PLUGIN_OUTPUT ?? pluginRoot,
   "extensions",
@@ -252,6 +253,7 @@ const filePickerRuntimeOutputPath = join(
   "extensions",
   "omo-file-picker.js",
 )
+const modelProfileOutputPath = join(process.env.OMO_SENPI_PLUGIN_OUTPUT ?? pluginRoot, "extensions", "omo-model-profile.js")
 // The computer-use prelude JSON: bundled modules read it from beside the bundle (extensions/), the
 // same contract as the staged personas, so omo.js carries none of the ~29 KB of prelude text (#9113).
 export const COMPUTER_PRELUDE_ASSET_NAME = "assets.generated.json"
@@ -290,6 +292,7 @@ const externalSpecifiers = [
   "#telemetry-immediate-send",
   "#omo-feedback-runtime",
   "#omo-file-picker-runtime",
+  "#omo-model-profile-runtime",
   "#omo-claim-receipt-runtime",
   "#omo-agent-toolkit-sdk",
   "#bunshin-ts",
@@ -362,6 +365,7 @@ export const extensionBuildPaths = {
   desktopToolkitOutputPath,
   claimReceiptOutputPath,
   filePickerRuntimeOutputPath,
+  modelProfileOutputPath,
   gatewayStoreWorkerOutputPath,
 }
 
@@ -438,6 +442,7 @@ export function resolveOutputs(options) {
       "omo-file-picker.js",
     ),
     computerUseOutput: sibling(options.computerUseOutputPath, computerUseOutputPath, "omo-computer-use.js"),
+    modelProfileOutput: sibling(options.modelProfileOutputPath, modelProfileOutputPath, "omo-model-profile.js"),
     gatewayStoreWorkerOutput: sibling(
       options.gatewayStoreWorkerOutputPath,
       gatewayStoreWorkerOutputPath,
@@ -500,6 +505,7 @@ export async function buildExtension(options = {}) {
     desktopToolkitOutput,
     claimReceiptOutput,
     filePickerRuntimeOutput,
+    modelProfileOutput,
     gatewayStoreWorkerOutput,
   } = resolveOutputs(options)
   const toolkitSdkInputs = await buildEntry(toolkitSdkEntryPath, toolkitSdkOutput, buildDefines, sdkExternalSpecifiers)
@@ -549,6 +555,7 @@ export async function buildExtension(options = {}) {
   const desktopToolkitInputs = await buildEntry(desktopToolkitEntryPath, desktopToolkitOutput, buildDefines)
   const claimReceiptInputs = await buildEntry(claimReceiptEntryPath, claimReceiptOutput, buildDefines)
   const filePickerRuntimeInputs = await buildEntry(filePickerRuntimeEntryPath, filePickerRuntimeOutput, buildDefines)
+  const modelProfileInputs = await buildEntry(modelProfileEntryPath, modelProfileOutput, buildDefines)
   const computerUseInputs = await buildEntry(computerUseEntryPath, computerUseOutput, buildDefines)
   const computerRunWorkerInputs = await buildEntry(
     computerRunWorkerEntryPath,
@@ -611,6 +618,7 @@ export async function buildExtension(options = {}) {
     desktopToolkitInputs,
     claimReceiptInputs,
     filePickerRuntimeInputs,
+    modelProfileInputs,
     gatewayStoreWorkerInputs,
     threadSdkInputs,
   }

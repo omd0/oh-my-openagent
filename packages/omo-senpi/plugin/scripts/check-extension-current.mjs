@@ -39,6 +39,7 @@ export async function checkExtensionCurrent(options = {}) {
     rollbackRuntimeOutput,
     computerUseOutput,
     filePickerRuntimeOutput,
+    modelProfileOutput,
     memoryDoctorOutput,
     memoryMemfsOutput,
     memoryPalaceOutput,
@@ -136,6 +137,8 @@ export async function checkExtensionCurrent(options = {}) {
   const currentFilePickerRuntime = await readBuiltEntry(filePickerRuntimeOutput)
   if (currentFilePickerRuntime === undefined)
     return { ok: false, reason: "missing-output", output: filePickerRuntimeOutput }
+  const currentModelProfile = await readBuiltEntry(modelProfileOutput)
+  if (currentModelProfile === undefined) return { ok: false, reason: "missing-output", output: modelProfileOutput }
   const computerRunWorkerOutput = join(dirname(computerUseOutput), COMPUTER_RUN_WORKER_NAME)
   const currentComputerRunWorker = await readBuiltEntry(computerRunWorkerOutput)
   if (currentComputerRunWorker === undefined)
@@ -190,6 +193,7 @@ export async function checkExtensionCurrent(options = {}) {
     claimReceiptOutputPath: join(tempRoot, "omo-claim-receipt.js"),
     computerUseOutputPath: join(tempRoot, "omo-computer-use.js"),
     filePickerRuntimeOutputPath: join(tempRoot, "omo-file-picker.js"),
+    modelProfileOutputPath: join(tempRoot, "omo-model-profile.js"),
     gatewayStoreWorkerOutputPath: join(tempRoot, GATEWAY_STORE_WORKER_NAME),
     threadSdkOutputPath: join(tempRoot, THREAD_SDK_RELATIVE_PATH),
   }
@@ -228,6 +232,7 @@ export async function checkExtensionCurrent(options = {}) {
       [currentClaimReceipt, expected.claimReceiptOutputPath, claimReceiptOutput],
       [currentComputerUse, expected.computerUseOutputPath, computerUseOutput],
       [currentFilePickerRuntime, expected.filePickerRuntimeOutputPath, filePickerRuntimeOutput],
+      [currentModelProfile, expected.modelProfileOutputPath, modelProfileOutput],
       [
         currentComputerRunWorker,
         join(dirname(expected.computerUseOutputPath), COMPUTER_RUN_WORKER_NAME),
