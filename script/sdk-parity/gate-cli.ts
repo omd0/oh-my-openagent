@@ -1,3 +1,4 @@
+import { checkThreadFold } from "./thread-fold/check"
 import { stopAtWrongHead } from "./head-check"
 import { execFileSync } from "node:child_process"
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
@@ -14,7 +15,8 @@ import { loadPresentation, parsePresentation } from "./presentation"
 import { readDeclaredVersions } from "./version-mask"
 import { allRows, loadDomainFiles, REPO_ROOT, ROWS_DIR } from "./registry"
 import type { Outcome } from "./scenario-run"
-import { offenderGrowth } from "../remote-import-guard-adapter"
+import { repoGitReader } from "../remote-import-guard-git-trees"
+import { ACCOUNT_CORE_MOVES, moveListProblems, moveTrees, offenderBaseGrowth } from "../remote-import-guard-moves"
 import { ADAPTER_OFFENDERS } from "../remote-import-guard-rules"
 import { conformanceProblems } from "./conformance"
 import { loadScenarioRuns, PORT_CONTEXT, runEffectScenarios } from "./conformance-run"
@@ -35,6 +37,7 @@ const arg = (flag: string): string | undefined => {
 }
 const git = (...args: string[]): string =>
   execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 256 << 20 })
+const gitReader = repoGitReader(REPO_ROOT)
 const show = (ref: string, path: string): string | undefined => showAtRef(REPO_ROOT, ref, path)
 const LOOP_CLI = "packages/omo-codex/plugin/components/ulw-loop/src/cli.ts"
 const OPENCODE_CLI = "packages/omo-opencode/src/cli/index.ts"
@@ -143,9 +146,12 @@ try {
   const goldens = JSON.parse(readFileSync(join(REPO_ROOT, GOLDENS_PATH), "utf8")) as Record<string, Outcome>
   const baseGoldensText = baseInputs.goldensText
   const baseRowsText = baseInputs.presentationText
+  const head = { rows, tools: headSide.tools, outcomes: headSide.outcomes, unresolved: unresolved.entries }
+  const threadProjection = await checkThreadFold(REPO_ROOT, baseTree, base, head)
   const report = gateReport({
     base,
-    head: { rows, tools: headSide.tools, outcomes: headSide.outcomes, unresolved: unresolved.entries },
+    head,
+    ...(threadProjection ? { threadProjection } : {}),
     scenarios: SCENARIOS,
     closures,
     changedFiles,
@@ -169,7 +175,13 @@ try {
   const recorded = baseInputs.offendersText
   const baseFailures = [
     ...conformanceProblems(rows, new Set(unresolved.entries.map((entry) => entry.id)), evidence, PORT_CONTEXT),
-    ...offenderGrowth(recorded === undefined ? undefined : JSON.parse(recorded), ADAPTER_OFFENDERS),
+    ...offenderBaseGrowth(
+      recorded === undefined ? undefined : JSON.parse(recorded),
+      ADAPTER_OFFENDERS,
+      moveTrees(gitReader, mergeBase, REPO_ROOT),
+    ),
+    // Required here, never skipped: this job has full history, so an absent move commit fails instead of passing silently.
+    ...moveListProblems(ACCOUNT_CORE_MOVES, gitReader),
   ]
   const baselineFailures = baselineProblems({
     rows,

@@ -246,9 +246,11 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wP
   }
 
   function Write-OmoReceipt([string]$Channel, [string]$Version, [string]$Asset, [string]$BinPath, [string]$PiPath) {
-    $dir = Join-Path $HOME '.omo'
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    # The per-launcher receipt describes this install; ~/.omo records the most recent install.
+    $stateDir = Join-Path $HOME '.omo'
+    New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
     $receipt = [ordered]@{
+      schema       = 1
       method       = 'standalone'
       channel      = $Channel
       version      = $Version
@@ -258,9 +260,12 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wP
       installedAt  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
     }
     if ($PiPath) { $receipt.piPath = $PiPath }
-    $tmp = Join-Path $dir "install.json.$([guid]::NewGuid().ToString('N'))"
-    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $receipt) + "`n", (New-Object Text.UTF8Encoding $false))
-    Move-Item -LiteralPath $tmp -Destination (Join-Path $dir 'install.json') -Force
+    $record = (ConvertTo-Json -InputObject $receipt) + "`n"
+    foreach ($path in @((Join-Path (Split-Path -Parent $BinPath) '.omo-install.json'), (Join-Path $stateDir 'install.json'))) {
+      $tmp = "$path.$([guid]::NewGuid().ToString('N'))"
+      [IO.File]::WriteAllText($tmp, $record, (New-Object Text.UTF8Encoding $false))
+      Move-Item -LiteralPath $tmp -Destination $path -Force
+    }
   }
 
   function Get-OmoInstallOwner([string]$Path) {

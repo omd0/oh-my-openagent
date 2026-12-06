@@ -1,7 +1,9 @@
+import { declaredAnswerPair } from "./scenario-answer-pair"
+import { plannedFieldsFor } from "./planned-field"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { namespaceOf, p1aRows, type Contract } from "./contract-check"
-import { boundaryInput } from "./bytes-fixtures"
+import { boundaryInput, isCallbackAnswer } from "./bytes-fixtures"
 import type { Row } from "./schema"
 import type { Expectation, ScenarioTableFile, TableScenario } from "./scenario-table"
 
@@ -65,6 +67,7 @@ function coverageProblems(
   scenarios: readonly TableScenario[],
   inert: ReadonlyMap<string, string>,
   contract: Contract,
+  planned: ReadonlySet<string>,
 ): string[] {
   const problems: string[] = []
   const effects = scenarios.filter((scenario) => scenario.kind === "effect")
@@ -74,7 +77,7 @@ function coverageProblems(
     const reason = inert.get(`${row.id}.${field}`)
     const withField = effects.filter((scenario) => field in scenario.input)
     if (withField.length === 0) {
-      if (reason === undefined || reason.trim() === "")
+      if ((reason === undefined || reason.trim() === "") && !planned.has(`${row.id}.${field}`))
         problems.push(
           `row ${row.id}: input ${field} changes no effect scenario; add one, or list it as inert with the reason`,
         )
@@ -91,7 +94,9 @@ function coverageProblems(
             !(field in partner.input) &&
             canonical(partner.input) === rest &&
             (partner.kind !== scenario.kind ||
-              canonical(withoutResult(partner.expect)) !== canonical(withoutResult(scenario.expect))),
+              canonical([partner, ...(partner.then ?? [])].map((s) => withoutResult(s.expect))) !==
+                canonical([scenario, ...(scenario.then ?? [])].map((s) => withoutResult(s.expect))) ||
+              declaredAnswerPair(scenario, partner)),
         )
       })
     if (!paired) problems.push(`row ${row.id}: input ${field} has no scenario pair that differs in ${field} alone`)
@@ -172,6 +177,8 @@ export function scenarioProblems(
 ): string[] {
   const problems: string[] = []
   const inScope = new Map(p1aRows(rows, contract.gated).map((row) => [row.id, row]))
+  const planned = plannedFieldsFor([...inScope.values()], files)
+  problems.push(...planned.problems)
   const seen = new Set<string>()
   const byRow = new Map<string, TableScenario[]>()
   for (const file of files)
@@ -187,7 +194,10 @@ export function scenarioProblems(
       }
       problems.push(...scenarioShapeProblems(scenario, row, file.domain, contract))
       for (const [field, value] of Object.entries((scenario.input ?? {}) as Readonly<Record<string, unknown>>))
-        if (value === "$callback" && !Object.hasOwn(Object(row.input.properties[field]), "x-callback"))
+        if (
+          (value === "$callback" || isCallbackAnswer(value)) &&
+          !Object.hasOwn(Object(row.input.properties[field]), "x-callback")
+        )
           problems.push(
             `scenario ${scenario.id}: ${field} is passed a callback, but row ${row.id} does not type it as one; type it with the contract's callback helper (its argument and answer shapes)`,
           )
@@ -195,7 +205,7 @@ export function scenarioProblems(
     }
   const inert = new Map(files.flatMap((file) => Object.entries(file.inert)))
   for (const row of inScope.values()) {
-    problems.push(...coverageProblems(row, byRow.get(row.id) ?? [], inert, contract))
+    problems.push(...coverageProblems(row, byRow.get(row.id) ?? [], inert, contract, planned.fields))
     problems.push(...targetStateProblems(row, byRow.get(row.id) ?? []))
     const named = [...row.scenarios.effect, ...row.scenarios.refusal]
     const owner = owners[row.id]

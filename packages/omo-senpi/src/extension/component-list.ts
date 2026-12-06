@@ -14,6 +14,7 @@ import { createFallbackArchitectComponent } from "../components/fallback-archite
 import { createFilePickerComponent } from "../components/file-picker"
 import { createFeedbackComponent } from "../components/feedback"
 import { createGitMasterAttributionComponent } from "../components/git-master"
+import { createGithubCliReminderComponent } from "../components/github-cli-reminder"
 import { createInitDeepAdvisorComponent } from "../components/init-deep-advisor"
 import { createJsKernelGuardComponent } from "../components/js-kernel-guard"
 import { createLspComponent } from "../components/lsp"
@@ -64,6 +65,7 @@ export function createOmoSenpiComponents(taskComponent: OmoSenpiComponent): OmoS
     createQuestionGatesComponent(),
     createClaimReceiptComponent(),
     createGitMasterAttributionComponent(),
+    createGithubCliReminderComponent(),
     createFallbackArchitectComponent(),
     createAstGrepComponent(),
     createBuiltinMcpsComponent(),

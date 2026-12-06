@@ -168,9 +168,20 @@ export type SocketHost = {
 /** A real multi-session senpi host process listening on a short socket, with no extensions or skills. */
 export async function startSocketHost(root: string, engineEnv: Readonly<Record<string, string>>): Promise<SocketHost> {
   // A socket host advertises `extension_events` (a capability omo requires of a task host) only for this client set.
-  // `SENPI_RPC_REQUIRE_TOKEN` makes the host enforce its endpoint key, so a client that reads the wrong
-  // key root is refused instead of being served on the deprecated unauthenticated grace path.
-  const env = { ...engineEnv, SENPI_RPC_CLIENT_CAPABILITIES: "extension_events", SENPI_RPC_REQUIRE_TOKEN: "1" }
+  // The host's own temp files (its per-user RPC host lock dir among them) stay in this test's root, never the
+  // machine's shared temp dir. Windows resolves TEMP/TMP rather than TMPDIR.
+  const hostTmp = join(root, "host-tmp")
+  mkdirSync(hostTmp, { recursive: true })
+  const env = {
+    ...engineEnv,
+    TMPDIR: hostTmp,
+    TEMP: hostTmp,
+    TMP: hostTmp,
+    SENPI_RPC_CLIENT_CAPABILITIES: "extension_events",
+    // Require the endpoint key so a client reading the wrong key root is refused rather than
+    // served through the deprecated unauthenticated grace path.
+    SENPI_RPC_REQUIRE_TOKEN: "1",
+  }
   const { dir: socketDir, socket } = shortSocketDir("model-chain-host", "h.sock")
   const rpcEntry = fileURLToPath(import.meta.resolve("@code-yeongyu/senpi/rpc-entry"))
   const host = spawn(

@@ -55,7 +55,7 @@ The standalone and local installers leave an existing unrelated `pi` command unt
 
 ## Fix your PATH
 
-When `~/.local/bin` is not on your `PATH`, the installer adds it for you:
+The installer puts `~/.local/bin` on your `PATH` for you:
 
 | Shell | File the installer edits |
 | :--- | :--- |
@@ -66,7 +66,7 @@ When `~/.local/bin` is not on your `PATH`, the installer adds it for you:
 | any other shell | `~/.profile` |
 | Windows | your User `PATH` environment variable |
 
-On macOS, Linux and WSL the edit is a block between `# >>> omo installer >>>` and `# <<< omo installer <<<`, so running the installer again never adds a second copy. A terminal that was already open does not re-read that file. Open a new one, or add the directory to the current session:
+On macOS, Linux and WSL the edit is a block between `# >>> omo installer >>>` and `# <<< omo installer <<<`, so running the installer again never adds a second copy. Every run moves that block to the end of the file, so it comes after any later line that puts another `omo` (for example `~/.bun/bin`) on `PATH`. If a new shell would still run a different `omo`, the installer prints its path; re-run with `--remove-other-installs` to remove an npm or bun `omo-ai` install it has verified. A terminal that was already open does not re-read that file. Open a new one, or add the directory to the current session:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
@@ -118,6 +118,8 @@ Settings, read from the environment:
 
 In a pipe, set the variable on the `bash` side: `curl -fsSL https://get.omo.dev/install.sh | OMO_INSTALL_DIR="$HOME/bin" bash`.
 
+The installer records what it installed in `.omo-install.json` beside the binary. A program that installs OmO for its own use reads that file; the [install contract](https://github.com/code-yeongyu/oh-my-openagent/blob/dev/docs/reference/omo-install-contract.md) says what it holds.
+
 ## Update
 
 Run the install command again. It replaces the binary when the channel has a newer version and does nothing otherwise.
@@ -129,7 +131,7 @@ Before deleting the install receipt, check whether its `piPath` names an OmO ali
 macOS, Linux and WSL:
 
 ```bash
-rm ~/.local/bin/omo
+rm ~/.local/bin/omo ~/.local/bin/.omo-install.json
 rm -rf ~/.omo/binary-runtime ~/.omo/install.json
 ```
 
@@ -140,7 +142,7 @@ If the installer also created `~/.local/bin/pi`, remove that alias too after the
 Windows PowerShell:
 
 ```powershell
-Remove-Item "$HOME\.local\bin\omo.exe"
+Remove-Item "$HOME\.local\bin\omo.exe", "$HOME\.local\bin\.omo-install.json"
 Remove-Item -Recurse "$HOME\.omo\binary-runtime", "$HOME\.omo\install.json"
 ```
 
@@ -161,7 +163,7 @@ The binary is self-contained. On first run it unpacks its runtime into `~/.omo/b
 The same OmO is published to npm as `omo-ai`:
 
 ```bash
-bun add -g omo-ai
+bun add -g --trust omo-ai
 # or
 npm i -g omo-ai
 ```

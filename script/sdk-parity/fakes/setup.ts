@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { assembleOmoSdk } from "../../../packages/omo-senpi/src/components/omo-sdk/assembly"
-import type { OmoSdkOptions } from "../../../packages/omo-senpi/src/components/omo-sdk/options"
+import type { RemoteThreadSurface } from "../../../packages/omo-senpi/src/components/thread/remote/ports"
+import type { OmoSdkOptions, OmoSdkPorts } from "../../../packages/omo-senpi/src/components/omo-sdk/options"
 import type { CoreLoaders } from "../../../packages/omo-senpi/src/components/omo-sdk/root/members"
 import type { ScenarioRun, ScenarioSetup } from "../conformance-run"
 import type { TableScenario } from "../expectation"
@@ -12,11 +13,14 @@ import { loadScenarioTable } from "../scenario-table"
 import { accountPorts } from "./account"
 import { deviceServicePort } from "./device-service"
 import { hostPort } from "./host"
-import { type FakeFsPort, type FakeProcessPort, fsPort, processPort } from "./process-fs"
+import { configFilesPort, type FakeFsPort, type FakeProcessPort, fsPort, processPort } from "./process-fs"
 import { createRecorder, type Recorder } from "./recorder"
 import { remotePort } from "./remote"
 import { storePort } from "./store"
 import { targetPort } from "./target"
+
+/** The agent session a scenario under the 5.1 marker runs in (devices.enroll's grant scenarios name it). */
+const AGENT_SESSION_ID = "session-0001"
 
 // One setup for every slice's scenario drivers: the scenario's fakes over one recorder, and the real omo SDK root built
 // over them (assembleOmoSdk, the scenario's principal and root options) in a temp home and agent dir of its own. A
@@ -72,6 +76,21 @@ function callScoped(target: unknown, begin: () => Promise<void>, end: () => Prom
   })
 }
 
+// A session root's run context: the test's own, else the delivery a scenario states its session's run consumed
+// (`given: session {reply_to: {session_id, name?, device?}}`), which a reply may answer (security design 4.1).
+function callerOf(replyTo: unknown): Pick<OmoSdkPorts, "caller"> {
+  if (typeof replyTo !== "object" || replyTo === null) return {}
+  const sender = replyTo as { readonly session_id: string; readonly name?: string; readonly device?: string }
+  return { caller: { callerReplyTargets: () => [sender.session_id], callerReplySenders: () => [sender] } }
+}
+
+// The approval mode a scenario states its session runs in (`given: session {mode}`): the remote surface answers it, as
+// the thread component's surface answers the engine's (security design 4.1: a session creates in its own mode or a
+// narrower one).
+function withMode(remote: RemoteThreadSurface, mode: unknown): RemoteThreadSurface {
+  return typeof mode === "string" ? { ...remote, permissionPreset: () => mode } : remote
+}
+
 export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {}): ScenarioSetup {
   const recorder = createRecorder(scenario)
   const scenarioRoot = join(tmpdir(), `${FAKE_HOME_PREFIX}${randomUUID()}`)
@@ -91,7 +110,10 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
     process: processPort(recorder),
     fs: fsPort(recorder, { home, agentDir }),
   }
+  const store = storePort(recorder, () => FIXED_NOW)
+  let nextDelivery = 0
   const sdkOptions: OmoSdkOptions = {
+    threads: { makeDeliveryId: () => `00000000-0000-4000-8000-${String(++nextDelivery).padStart(12, "0")}` },
     env: {
       HOME: home,
       OMO_SERVICE_API_URL: "https://accounts.example.test",
@@ -106,12 +128,20 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
     ...(scenario.principal === undefined ? {} : { principal: scenario.principal as OmoSdkOptions["principal"] }),
     ...(scenario.root as Partial<OmoSdkOptions> | undefined),
     ports: {
-      ...accountPorts(recorder, { desktopLaunch: options.desktopLaunch === true }),
-      host: hostPort(recorder, { agentDir, cwd: home, elsewhere }),
-      store: storePort(recorder, () => FIXED_NOW),
-      remote: remote.remote,
+      ...accountPorts(recorder, { desktopLaunch: options.desktopLaunch === true, clock: deviceService.clock }),
+      host: hostPort(recorder, {
+        agentDir,
+        cwd: home,
+        elsewhere,
+        advance: (ms) => deviceService.clock.advance(ms),
+        store,
+      }),
+      store,
+      remote: withMode(remote.remote, recorder.given("session")["mode"]),
+      ...callerOf(recorder.given("session")["reply_to"]),
       now: () => FIXED_NOW,
       remoteTimers: deviceService.clock,
+      fileSystem: configFilesPort(recorder, { home, agentDir }),
       // devices.enroll waits on the same virtual clock, so a scenario's abort fires during its waits.
       enroll: {
         clock: {
@@ -121,7 +151,17 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
       },
     },
   }
-  const root = assembleOmoSdk(sdkOptions, options.cores === undefined ? {} : { cores: options.cores(fakes) })
+  // A scenario run inside an agent session states the 5.1 marker through the `process` given's `terminal`; the root's
+  // agent gate reads it from the process environment the public entry passes, never from a caller option. The agent session
+  // the harness names beside it (PI_SESSION_ID) is the one a grant's spend is signed for.
+  const markerEnv =
+    recorder.given("process")["terminal"] === "agent_marker"
+      ? { PI_CODING_AGENT: "1", PI_SESSION_ID: AGENT_SESSION_ID }
+      : {}
+  const root = assembleOmoSdk(sdkOptions, {
+    markerEnv,
+    ...(options.cores === undefined ? {} : { cores: options.cores(fakes) }),
+  })
   if (recorder.given("session")["closed"] === true) root.close()
   const begin = async (): Promise<void> => {
     mkdirSync(agentDir, { recursive: true })
@@ -132,12 +172,18 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
     await remote.dispose()
     await deviceService.stop()
   }
+  // A scenario without the device service keeps no virtual clock, so the only abort it can place is one at 0 ms: the
+  // caller's signal has fired before the call starts. Any later abort is a scenario these fakes cannot run, and says so.
+  const noClock = (ms: number, fire: () => void): void => {
+    if (ms !== 0) throw new Error(`scenario ${scenario.id}: these fakes have no clock; abort.after_ms must be 0`)
+    fire()
+  }
   return {
     root: callScoped(root, begin, end),
     calls: recorder.calls,
     sandbox: scenarioRoot,
     live: { target: targetPort(recorder) },
-    ...(usesDeviceService ? { after: (ms: number, fire: () => void) => deviceService.clock.after(ms, fire) } : {}),
+    after: usesDeviceService ? (ms: number, fire: () => void) => deviceService.clock.after(ms, fire) : noClock,
   }
 }
 

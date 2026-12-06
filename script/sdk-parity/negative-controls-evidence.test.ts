@@ -341,19 +341,27 @@ describe("negative controls: goldens, evidence and the first closure (7.6)", () 
 // The rows the tree really builds (scenario-fill-owners.json) are judged on their real run evidence; without it, or with a
 // failing effect, the gate must name them (design lane ruling (1) on the first built row, condition (d)).
 describe("a row the tree builds is judged on its own run evidence", () => {
+  const builtAtHead = filledRows.filter((row) => !open.has(row.id))
   test("#given the built rows with no run record at the head #then each of their scenarios is named", () => {
     const problems = conformanceProblems(filledRows, open, [], CONTEXT)
-    for (const row of filledRows)
+    for (const row of builtAtHead)
       for (const id of row.scenarios.effect)
         expect(problems).toContain(`row ${row.id}: scenario ${id} has no run record at the head`)
-    expect(filledRows.length).toBeGreaterThan(0)
+    expect(builtAtHead.length).toBeGreaterThan(0)
   })
 
-  test("#given a built row whose effect scenario observed nothing #then the row has no passing effect scenario", async () => {
+  // A pure row is built by an empty trace, so its broken record is the converse: one that touched a port.
+  test("#given a built row whose effect scenario observed nothing, or a pure one that touched a port #then the row has no passing effect scenario", async () => {
     const head = await headEvidence()
-    const broken = head.map((record) => (record.kind === "effect" ? { ...record, observed: [] } : record))
+    const pure = new Set(filledRows.filter((row) => row.pure === true).map((row) => row.id))
+    const broken = head.map((record) =>
+      record.kind !== "effect"
+        ? record
+        : { ...record, observed: pure.has(record.row) ? [{ port: "credentialStore", op: "read", args: {} }] : [] },
+    )
     const problems = conformanceProblems(filledRows, open, broken, CONTEXT)
-    for (const row of filledRows) expect(problems).toContain(`row ${row.id} has no passing effect scenario`)
+    for (const row of builtAtHead) expect(problems).toContain(`row ${row.id} has no passing effect scenario`)
+    expect(pure.size).toBeGreaterThan(0)
     expect(conformanceProblems(filledRows, open, head, CONTEXT)).toEqual([])
   })
 })
