@@ -199,6 +199,7 @@ If REJECT:
 **Response Language**: Match the language of the plan content.
 `,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

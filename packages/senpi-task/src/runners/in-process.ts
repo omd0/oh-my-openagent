@@ -147,7 +147,7 @@ export type { CreateChildSession } from "./in-process/create-child-session"
 export type InProcessRunnerOptions = {
   // The parent extension's registered ToolDefinitions (same-process, same execute closures). The
   // task/team family and any UI-rendering-only names are excluded before reaching a child.
-  readonly sharedParentTools?: readonly ToolDefinition[]
+  readonly sharedParentTools?: readonly ToolDefinition[] | (() => readonly ToolDefinition[])
   readonly uiOnlyToolNames?: Iterable<string>
   readonly depthPolicy?: DepthPolicy
   readonly createSession?: CreateChildSession
@@ -162,7 +162,7 @@ export type InProcessRunnerOptions = {
 }
 
 export class InProcessRunner {
-  readonly #sharedParentTools: readonly ToolDefinition[]
+  readonly #sharedParentTools: () => readonly ToolDefinition[]
   readonly #uiOnlyToolNames: readonly string[]
   readonly #depthPolicy: DepthPolicy
   readonly #createSession: CreateChildSession
@@ -171,7 +171,8 @@ export class InProcessRunner {
 
   constructor(options: InProcessRunnerOptions = {}) {
     this.#dialogs = options.dialogs
-    this.#sharedParentTools = options.sharedParentTools ?? []
+    const tools = options.sharedParentTools
+    this.#sharedParentTools = typeof tools === "function" ? tools : () => tools ?? []
     this.#uiOnlyToolNames = [...(options.uiOnlyToolNames ?? [])]
     this.#depthPolicy = options.depthPolicy ?? { maxDepth: DEFAULT_MAX_CHILD_DEPTH }
     this.#createSession = options.createSession ?? defaultCreateChildSession
@@ -218,7 +219,7 @@ export class InProcessRunner {
                 },
               },
         ),
-        sharedParentTools: this.#sharedParentTools,
+        sharedParentTools: this.#sharedParentTools(),
         uiOnlyToolNames: this.#uiOnlyToolNames,
         ...(this.#kernelToolBindings === undefined ? {} : { kernelToolBindings: this.#kernelToolBindings }),
       })
@@ -297,9 +298,10 @@ export class InProcessRunner {
   // never comes back with a WIDER tool surface than it had. The restored handle is IDLE; any
   // continuation nudge is manager-owned (todo 12), never sent here.
   async resume(spec: ChildSpec, sessionPath: string): Promise<ChildHandle> {
+    const sharedParentTools = this.#sharedParentTools()
     const yields = (spec.memberScopedTools ?? []).filter(isWorkpoolYieldTool)
     const memberScopedTools = resolveMemberScopedToolNames(spec.memberScopedToolNames ?? [], [
-      ...this.#sharedParentTools.filter((tool) => tool.name !== "workpool"),
+      ...sharedParentTools.filter((tool) => tool.name !== "workpool"),
       ...yields,
     ])
     assertUsableSessionFile(sessionPath)
@@ -314,7 +316,7 @@ export class InProcessRunner {
       const options = buildChildSessionOptions({
         spec: { ...plain, memberScopedTools },
         sessionManager: SessionManager.open(sessionPath, requireChildSessionDir(spec), spec.cwd),
-        sharedParentTools: this.#sharedParentTools,
+        sharedParentTools,
         uiOnlyToolNames: this.#uiOnlyToolNames,
         revivedSessionPath: sessionPath,
         ...(this.#kernelToolBindings === undefined ? {} : { kernelToolBindings: this.#kernelToolBindings }),

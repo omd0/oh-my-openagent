@@ -272,6 +272,7 @@ Advise the planner to delegate an advisory-only architecture consultation to the
 - Ensure acceptance criteria are agent-executable (commands, not human actions)
 `,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

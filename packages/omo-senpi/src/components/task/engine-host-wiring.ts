@@ -23,6 +23,7 @@ export interface EngineHostWiringInput {
   readonly settings: OmoTaskSettings
   readonly runtime: TaskRuntimeContext
   readonly sharedParentTools: () => readonly ToolDefinition[]
+  readonly extraChildExtensionPaths?: () => readonly string[]
   readonly host?: EngineHostRuntime
   // The raw store: config-generation warnings append to it, and its state dir is the store the
   // shard routing registers in the agent-dir store index.
@@ -82,6 +83,7 @@ export function composeEngineHostWiring(input: EngineHostWiringInput): EngineHos
   const baseRunnerContext: RunnerBuildContext = {
     runtime,
     sharedParentTools: input.sharedParentTools,
+    ...(input.extraChildExtensionPaths === undefined ? {} : { extraChildExtensionPaths: input.extraChildExtensionPaths }),
     settings,
     kernelToolBindings: input.lifecycle.kernelToolBindings,
     agentDir: host.agentDir,

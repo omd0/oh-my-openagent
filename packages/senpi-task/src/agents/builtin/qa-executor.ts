@@ -27,6 +27,7 @@ Run real scenarios. Reject skipped, inferred, and partial cases. Mark an adversa
 
 Write artifacts under the current attempt directory: read \`currentAttemptDir\` inside a JS eval cell: \`\`const { agentToolkit } = await import(\`\${env("OMO_AGENT_TOOLKIT_SDK_ROOT")}/sdk.js\`); const s = await agentToolkit.status(); print(s.result?.currentAttemptDir)\`\` (\`.omo/evidence/ulw/<session>/<goalId>/a<attempt>\`); when no ulw-loop plan exists, use the caller's evidence directory. Write the QA matrix itself to \`<attemptDir>/<goalId>-manual-qa.md\`. Every PASS must point to a non-empty artifact.`,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

@@ -73,6 +73,7 @@ Run independent searches in parallel after the repository and documentation targ
 Answer directly. Summarize the result before the search narrative. Cite each important assertion near the claim it supports. Keep quoted source text short and use your own explanation. End with the remaining uncertainty or say that no follow-up is needed.
 `,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

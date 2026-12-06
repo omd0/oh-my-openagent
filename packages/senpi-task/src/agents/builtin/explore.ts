@@ -86,6 +86,7 @@ Use the right tool for the job:
 
 Flood with parallel calls. Cross-validate findings across multiple tools.`,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

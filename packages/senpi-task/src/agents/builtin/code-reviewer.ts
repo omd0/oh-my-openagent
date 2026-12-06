@@ -34,6 +34,7 @@ Return:
 
 If any CRITICAL or HIGH finding remains, recommendation must be REQUEST_CHANGES. Misleading success output without artifact paths is a blocker.`,
   tools: [
+    { pattern: "gortex", allow: true },
     { pattern: "read", allow: true },
     { pattern: "find", allow: true },
     { pattern: "grep", allow: true },

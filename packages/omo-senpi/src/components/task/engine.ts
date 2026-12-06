@@ -121,6 +121,7 @@ export interface ComposeTaskEngineDeps {
   readonly getOmoConfig?: () => OmoConfig
   readonly cwd: string
   readonly sharedParentTools: () => readonly ToolDefinition[]
+  readonly extraChildExtensionPaths?: () => readonly string[]
   readonly coordinator?: IdleInjectionCoordinator
   readonly loadSkills?: SkillLoader
   // Per-execution-mode runner construction, injectable so tests can prove `execution_mode:"process"`
@@ -233,6 +234,7 @@ export function composeTaskEngine(deps: ComposeTaskEngineDeps): TaskEngine {
     settings,
     runtime,
     sharedParentTools: deps.sharedParentTools,
+    ...(deps.extraChildExtensionPaths === undefined ? {} : { extraChildExtensionPaths: deps.extraChildExtensionPaths }),
     ...(deps.host === undefined ? {} : { host: deps.host }),
     baseStore,
     generations: categoryConfigGenerations,

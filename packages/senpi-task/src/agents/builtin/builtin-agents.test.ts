@@ -15,6 +15,7 @@ const REVIEWER_AGENT_NAMES = ["omo-native-code-reviewer", "omo-native-gate-revie
 const ALL_BUILTIN_NAMES = [...CURATED_AGENT_NAMES, ...REVIEWER_AGENT_NAMES].sort()
 
 const EXPECTED_TOOL_ALLOWLIST = [
+  "gortex",
   "read",
   "find",
   "grep",

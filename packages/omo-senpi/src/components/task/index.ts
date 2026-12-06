@@ -1,5 +1,6 @@
 // allow: SIZE_OK - register() is the remaining host-wiring graph after engine/runners/liveness splits; further cuts would scatter the register surface.
 import { loadSenpiOmoConfig } from "../config-resolution"
+import { loadGortexChildTool, gortexChildExtensionPath } from "./gortex-child-tool"
 import type { OmoConfig } from "@oh-my-opencode/omo-config-core"
 import {
   TEAM_LEAD_SENTINEL,
@@ -135,6 +136,12 @@ export function createTaskComponent(options: TaskComponentOptions = {}): OmoSenp
       const initialRoutingConfig =
         initialProfileConfig === undefined ? baseConfig : projectTaskRoutingConfig(baseConfig, initialProfileConfig)
       const loadSkills = options.loadSkills ?? createTaskSkillLoader({ logger: ctx.logger })
+      const gortex = await loadGortexChildTool(ctx.logger)
+      let gortexActive = false
+      pi.on("session_start", () => {
+        gortexActive = gortex !== undefined && pi.getActiveTools?.().includes(gortex.name) === true
+      })
+      pi.on("session_shutdown", () => { gortexActive = false })
 
       const getLiveBaseOmoConfig = createLiveConfigProvider({
         cwd,
@@ -158,7 +165,13 @@ export function createTaskComponent(options: TaskComponentOptions = {}): OmoSenp
         getOmoConfig: getLiveOmoConfig,
         cwd,
         loadSkills,
-        sharedParentTools: () => ctx.getCapturedTools?.() ?? [],
+        sharedParentTools: () => {
+          const tools = ctx.getCapturedTools?.() ?? []
+          return gortex !== undefined && gortexActive && !tools.some((tool) => tool.name === gortex.name)
+            ? [...tools, gortex]
+            : tools
+        },
+        extraChildExtensionPaths: () => gortexActive ? [gortexChildExtensionPath] : [],
         ...(ctx.idleCoordinator !== undefined && { coordinator: ctx.idleCoordinator }),
       })
 

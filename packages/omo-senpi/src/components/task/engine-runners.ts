@@ -24,6 +24,7 @@ import { log } from "@oh-my-opencode/utils"
 
 import { loadSenpiBarrel } from "../../../../senpi-task/src/lazy/senpi-barrel"
 import { resolveAgentHome } from "../agent-home/resolve-agent-home"
+import { gortexChildExtensionPath, gortexParentExtensionPath } from "./gortex-child-tool"
 import type { TaskRuntimeContext } from "./runtime-context"
 import type { TaskHostRouting } from "./shard-routing"
 
@@ -35,6 +36,7 @@ export const TASK_CHILD_UI_ONLY_TOOL_NAMES: readonly string[] = ["request_user_i
 export interface RunnerBuildContext {
   readonly runtime: TaskRuntimeContext
   readonly sharedParentTools: () => readonly ToolDefinition[]
+  readonly extraChildExtensionPaths?: () => readonly string[]
   readonly settings: OmoTaskSettings
   // The engine's runtime-only parent kernel-tool map (item 6); absent in bare test wirings.
   readonly kernelToolBindings?: KernelToolBindingRegistry
@@ -75,9 +77,7 @@ export { resolveTaskAgents } from "@oh-my-opencode/senpi-task"
 
 function buildInProcessRunner(build: RunnerBuildContext): ManagedRunner {
   const inProcess = new InProcessRunner({
-    get sharedParentTools(): readonly ToolDefinition[] {
-      return build.sharedParentTools()
-    },
+    sharedParentTools: build.sharedParentTools,
     uiOnlyToolNames: TASK_CHILD_UI_ONLY_TOOL_NAMES,
     depthPolicy: { maxDepth: Math.max(build.settings.max_depth + 1, 1) },
     ...(build.kernelToolBindings === undefined ? {} : { kernelToolBindings: build.kernelToolBindings }),
@@ -140,8 +140,11 @@ export function createInheritedExtensionsResolver(build: RunnerBuildContext): ()
   }
 
   return async () => {
+    const extra = build.extraChildExtensionPaths?.() ?? []
+    const parentOnly = (path: string) => extra.includes(gortexChildExtensionPath) && path === gortexParentExtensionPath
+    const explicit = [...new Set([...argvEntries.filter((path) => !parentOnly(path)), ...extra])]
     const loadedExtensionPaths = build.runtime.loadedExtensionPaths()
-    if (loadedExtensionPaths.length === 0) return argvEntries
+    if (loadedExtensionPaths.length === 0) return explicit
     let installedPackageRoots: readonly string[] = []
     try {
       installedPackageRoots = await withTimeout(discoverRoots(), PACKAGE_DISCOVERY_TIMEOUT_MS, "package discovery")
@@ -152,7 +155,7 @@ export function createInheritedExtensionsResolver(build: RunnerBuildContext): ()
       })
       installedPackageRoots = []
     }
-    return [...argvEntries, ...selectPackageExtensionPaths(argvEntries, loadedExtensionPaths, installedPackageRoots)]
+    return [...explicit, ...selectPackageExtensionPaths(explicit, loadedExtensionPaths.filter((path) => !parentOnly(path)), installedPackageRoots)]
   }
 }
 

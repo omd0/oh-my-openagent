@@ -11,6 +11,7 @@ import {
   TASK_CHILD_UI_ONLY_TOOL_NAMES,
 } from "./engine-runners"
 import { TaskRuntimeContext } from "./runtime-context"
+import { gortexChildExtensionPath, gortexParentExtensionPath } from "./gortex-child-tool"
 import type { TaskHostRouting } from "./shard-routing"
 
 // Characterization of today's omo task runners (plan behaviour E1). These pins describe what the
@@ -236,6 +237,14 @@ describe("E1 characterization: inherited extensions resolver", () => {
       process.argv = original
     })
   }
+
+  test("a process child inherits the read-only Gortex entry instead of the parent entry", async () => {
+    withArgv(["bun", "omo", "-e", gortexParentExtensionPath, "-e", "/argv/other.ts"])
+    const resolve = createInheritedExtensionsResolver(
+      buildContext({ extraChildExtensionPaths: () => [gortexChildExtensionPath] }),
+    )
+    expect(await resolve()).toEqual(["/argv/other.ts", gortexChildExtensionPath])
+  })
 
   test("#given no loaded extension paths #when resolving #then only argv entries return and packages are never listed", async () => {
     // given
