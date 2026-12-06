@@ -13,6 +13,7 @@ import { wireTaskRpcBridge, type TaskRpcBridgeDeps } from "./task-rpc-bridge"
 import { wireDagVerificationContext } from "./dag-verification-context"
 import { createOncePerSessionGuard, TASK_USAGE_GUIDANCE } from "./usage-guidance"
 import { isRunHoldChange, type EngineRunPauseBridge } from "./run-pause-bridge"
+import { createOrcaChildStatus } from "./orca-child-status"
 
 export const TASK_USAGE_HINT_FLAG = "omo-task-usage-hint"
 
@@ -65,7 +66,13 @@ export function wireEventBridge(
   const runPause = state.runPause ?? engine.runPause?.bridge
   wireDagVerificationContext(pi, engine.runtime)
   const taskRpc = wireTaskRpcBridge(pi, engine, deps.taskRpc)
-  const unsubscribeTaskSnapshots = engine.onStoreMutation(() => taskRpc.sync())
+  const orcaChildStatus = process.env.ORCA_PANE_KEY && pi.events && readSessionRole(pi) === undefined
+    ? createOrcaChildStatus(pi.events, engine.manager)
+    : undefined
+  const unsubscribeTaskSnapshots = engine.onStoreMutation((change) => {
+    taskRpc.sync()
+    orcaChildStatus?.observe(change)
+  })
   wireReloadGuard(pi, engine.manager, state.dagReloadSource)
   if (runPause !== undefined) {
     pi.on("session_hold_changed", (payload, eventCtx) => {
@@ -79,6 +86,7 @@ export function wireEventBridge(
   pi.on("session_start", async (_payload, eventCtx) => {
     engine.runtime.captureFrom(asLiveContext(eventCtx))
     const sessionId = engine.runtime.sessionId()
+    orcaChildStatus?.bind(sessionId)
     // A child session that has not reported its own id yet has nothing to reconcile: its records
     // belong to the parent. The role comes from the session (shared daemon), else from the env.
     if (readSessionRole(pi) !== undefined && sessionId === undefined) {
@@ -129,6 +137,7 @@ export function wireEventBridge(
     const active = () => !signal.aborted
     const reconciliation = await engine.lifecycle.reconcileOnSessionStart(sessionId, signal)
     if (!active()) return onReconciled()
+    orcaChildStatus?.sync()
     if (sessionId !== undefined) await runPause?.reconciled(sessionId)
     onReconciled()
     if (!active()) return
@@ -202,6 +211,7 @@ export function wireEventBridge(
     startup?.abort()
     const liveContext = asLiveContext(eventCtx)
     unsubscribeTaskSnapshots()
+    orcaChildStatus?.bind(undefined)
     taskRpc.dispose()
     engine.runtime.captureFrom(liveContext)
     transitions.onShutdown(engine.runtime.sessionId())

@@ -4,8 +4,40 @@ import type { SessionShutdownEvent } from "@code-yeongyu/senpi"
 import { OMO_SENPI_TASK_RPC_CHILD } from "@oh-my-opencode/senpi-task"
 import type { TaskRecord } from "@oh-my-opencode/senpi-task"
 import { wireHarness } from "./event-bridge.test-harness"
+import { taskRecord } from "./event-bridge.test-fixtures"
 
 describe("event-bridge session_start recovery chain", () => {
+  it("#given Orca owns the pane #when children run and settle #then the Pi bus reports only live children of this session", async () => {
+    const previousPaneKey = process.env.ORCA_PANE_KEY
+    process.env.ORCA_PANE_KEY = "test-pane"
+    try {
+      const first = taskRecord({ task_id: "first", status: "running" })
+      const second = taskRecord({ task_id: "second", status: "running" })
+      const foreign = taskRecord({ task_id: "foreign", status: "running", parent_session_id: "other" })
+      const { pi, emitStoreMutation } = wireHarness("parent-session", { records: { first, foreign } })
+      const events: unknown[] = []
+      pi.events?.on("subagent:async-started", (data) => events.push(["start", data]))
+      pi.events?.on("subagent:async-complete", (data) => events.push(["end", data]))
+
+      await pi.dispatch("session_start", {}, {})
+      emitStoreMutation({ taskId: first.task_id, record: first })
+      emitStoreMutation({ taskId: foreign.task_id, record: foreign })
+      emitStoreMutation({ taskId: second.task_id, record: second })
+      emitStoreMutation({ taskId: first.task_id, record: { ...first, status: "completed" } })
+      await pi.dispatch("session_shutdown", { reason: "quit" }, {})
+
+      expect(events).toEqual([
+        ["start", { id: "first", mode: "single" }],
+        ["start", { id: "second", mode: "single" }],
+        ["end", { id: "first" }],
+        ["end", { id: "second" }],
+      ])
+    } finally {
+      if (previousPaneKey === undefined) delete process.env.ORCA_PANE_KEY
+      else process.env.ORCA_PANE_KEY = previousPaneKey
+    }
+  })
+
   it("#given a resumed session with a revived record #when session_start fires #then the chain runs in the planned order with the session id threaded", async () => {
     const revived = { task_id: "task-revived" } as TaskRecord
     const { pi, order, reconcileCalls, notifyCalls, livenessCalls, resumptionCalls } = wireHarness("parent-session", {

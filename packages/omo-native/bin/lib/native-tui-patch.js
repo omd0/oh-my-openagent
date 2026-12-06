@@ -4,7 +4,7 @@ import { join } from "node:path"
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
 const ENGINE_VERSION = "2026.12.5"
-const SNAPSHOT_SUFFIX = "-omo-native-tui1"
+const SNAPSHOT_SUFFIX = "-omo-native-tui2"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
@@ -30,6 +30,10 @@ const patches = {
     ],
   ],
   "chunk-OAWGVKZT.js": [
+    [
+      'custom:(factory,options)=>this.withUIPrompt("custom",void 0,()=>ui.custom(factory,options))',
+      'custom:(factory,options)=>options?.lifecycleAttention===false?ui.custom(factory,options):this.withUIPrompt("custom",void 0,()=>ui.custom(factory,options))',
+    ],
     [
       'this.defaultEditor.onAction("app.model.select",()=>this.showModelSelector())',
       'this.defaultEditor.onAction("app.skill.mention",()=>{let editor=this.editor,cursor=editor.getCursor?.();if(!cursor||!editor.insertTextAtCursor||!editor.openAutocomplete)return;let line=editor.getText().split("\\n")[cursor.line]??"",left=line[cursor.col-1];editor.insertTextAtCursor(`${left&&!/\\s/.test(left)?" ":""}$skill:`);editor.openAutocomplete()}),this.defaultEditor.onAction("app.model.select",()=>this.showModelSelector())',
@@ -101,7 +105,7 @@ export function prepareNativeTui(senpiRoot) {
   if (!existsSync(manifestPath)) return
   const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   if (runtimeManifest.buildId.endsWith(SNAPSHOT_SUFFIX)) return
-  runtimeManifest.buildId += SNAPSHOT_SUFFIX
+  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui1$/, "") + SNAPSHOT_SUFFIX
   const tempPath = `${manifestPath}.${process.pid}.tmp`
   writeFileSync(tempPath, `${JSON.stringify(runtimeManifest, null, 2)}\n`)
   renameSync(tempPath, manifestPath)
