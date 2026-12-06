@@ -5,6 +5,8 @@ export interface BuildExtensionOptions {
   supervisorOutputPath?: string
   advisorRuntimeOutputPath?: string
   sidePanelRuntimeOutputPath?: string
+  filePickerRuntimeOutputPath?: string
+  modelProfileOutputPath?: string
   toolkitSdkOutputPath?: string
   bunshinTsOutputPath?: string
   /** The plugin output root the SDK runtime files (runtime-files.mjs) are written under, each at its table output. */
@@ -37,6 +39,8 @@ export function buildExtension(options?: BuildExtensionOptions): Promise<{
   supervisorInputs: string[]
   advisorRuntimeInputs: string[]
   sidePanelRuntimeInputs: string[]
+  filePickerRuntimeInputs: string[]
+  modelProfileInputs: string[]
   memoryDoctorInputs: string[]
   memoryMemfsInputs: string[]
   memoryPalaceInputs: string[]

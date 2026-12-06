@@ -1,6 +1,6 @@
 {
   "name": "@oh-my-opencode/omo-senpi",
-  "version": "5.1.99",
+  "version": "5.1.100",
   "type": "module",
   "private": true,
   "description": "Senpi harness adapter for oh-my-openagent.",
@@ -17,6 +17,7 @@
     "#omo-thread-session-runtime": "./src/components/thread/client-runtime.ts",
     "#omo-wake-runtime": "./src/components/thread/wake/wake-runtime.ts",
     "#omo-sdk-enroll-runtime": "./src/components/omo-sdk/enroll/runtime-entry.ts",
+    "#omo-sdk-topics-runtime": "./src/components/omo-sdk/topics/runtime-entry.ts",
     "#omo-sdk-account-runtime": "./src/components/omo-sdk/account/runtime-entry.ts",
     "#omo-sdk-custody-runtime": "./src/components/omo-sdk/custody/runtime-entry.ts",
     "#omo-sdk-sign-in-runtime": "./src/components/omo-sdk/account/sign-in-runtime-entry.ts",
@@ -111,6 +112,7 @@
     "@types/node": "26.6.2",
     "@types/proper-lockfile": "4.1.4",
     "bun-types": "1.4.4",
+    "rolldown": "1.1.5",
     "terser": "5.51.2"
   }
 }
