@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
 const ENGINE_VERSION = "2026.12.5"
+const SNAPSHOT_SUFFIX = "-omo-native-tui1"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
@@ -94,4 +95,14 @@ export function prepareNativeTui(senpiRoot) {
   for (const { path, source, patched } of changes) {
     if (source !== patched) writeFileSync(path, patched)
   }
+
+  // The CLI reuses a snapshot by build ID and install path, not by chunk contents.
+  const manifestPath = join(senpiRoot, "dist", "bundle", "runtime-manifest.json")
+  if (!existsSync(manifestPath)) return
+  const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+  if (runtimeManifest.buildId.endsWith(SNAPSHOT_SUFFIX)) return
+  runtimeManifest.buildId += SNAPSHOT_SUFFIX
+  const tempPath = `${manifestPath}.${process.pid}.tmp`
+  writeFileSync(tempPath, `${JSON.stringify(runtimeManifest, null, 2)}\n`)
+  renameSync(tempPath, manifestPath)
 }
