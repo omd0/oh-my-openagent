@@ -4,7 +4,7 @@ import { join } from "node:path"
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
 const ENGINE_VERSION = "2026.12.5"
-const SNAPSHOT_SUFFIX = "-omo-native-tui2"
+const SNAPSHOT_SUFFIX = "-omo-native-tui3"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
@@ -15,6 +15,7 @@ const patches = {
     ],
   ],
   "chunk-V5VLZFC6.js": [
+    ['"app.session.new":{defaultKeys:[]', '"app.session.new":{defaultKeys:"ctrl+n"'],
     ['"app.model.select":{defaultKeys:"ctrl+l"', '"app.model.select":{defaultKeys:["ctrl+l","ctrl+m"]'],
     ['"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+z"', '"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+shift+z"'],
     ['defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?"alt+z":"ctrl+-"', 'defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?["ctrl+z","alt+z"]:["ctrl+z","ctrl+-"]'],
@@ -105,7 +106,7 @@ export function prepareNativeTui(senpiRoot) {
   if (!existsSync(manifestPath)) return
   const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   if (runtimeManifest.buildId.endsWith(SNAPSHOT_SUFFIX)) return
-  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui1$/, "") + SNAPSHOT_SUFFIX
+  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui[12]$/, "") + SNAPSHOT_SUFFIX
   const tempPath = `${manifestPath}.${process.pid}.tmp`
   writeFileSync(tempPath, `${JSON.stringify(runtimeManifest, null, 2)}\n`)
   renameSync(tempPath, manifestPath)
