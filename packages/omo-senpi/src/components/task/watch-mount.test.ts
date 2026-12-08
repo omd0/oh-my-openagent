@@ -169,7 +169,11 @@ describe("mountSubagentWatch", () => {
     // then the holder was held for exactly the overlay's lifetime
     expect(heldDuring).toBe(true)
     expect(holder.current).toBeUndefined()
-    expect(overlayOptions).toMatchObject({ overlay: true, overlayOptions: { width: "100%", row: 0, col: 0 } })
+    expect(overlayOptions).toMatchObject({
+      overlay: true,
+      overlayOptions: { width: "100%", row: 0, col: 0 },
+      lifecycleAttention: false,
+    })
     expect(notifications).toHaveLength(0)
   })
 

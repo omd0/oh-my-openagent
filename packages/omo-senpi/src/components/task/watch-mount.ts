@@ -9,6 +9,7 @@ import type { ThreadService } from "./subagent-ui/types"
 const WATCH_OVERLAY_OPTIONS = {
   overlay: true,
   overlayOptions: { width: "100%", maxHeight: "100%", row: 0, col: 0, margin: 0 },
+  lifecycleAttention: false,
 } as const
 
 // The upstream tree title. StatusDialog counts the rows only when its title is exactly this.
