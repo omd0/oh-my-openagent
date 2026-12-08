@@ -4,7 +4,7 @@ import { join } from "node:path"
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
 const ENGINE_VERSION = "2026.12.5"
-const SNAPSHOT_SUFFIX = "-omo-native-tui3"
+const SNAPSHOT_SUFFIX = "-omo-native-tui4"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
@@ -23,6 +23,10 @@ const patches = {
       '"app.history.search":{defaultKeys:"ctrl+r"',
       '"app.skill.mention":{defaultKeys:"ctrl+/",description:"Mention a skill"},"app.history.search":{defaultKeys:"ctrl+r"',
     ],
+    [
+      '"app.tools.expand":{defaultKeys:"ctrl+o"',
+      '"app.fast.toggle":{defaultKeys:"ctrl+shift+s",description:"Toggle fast mode"},"app.tools.expand":{defaultKeys:"ctrl+o"',
+    ],
   ],
   "chunk-QDSX2F2Z.js": [
     [
@@ -38,6 +42,10 @@ const patches = {
     [
       'this.defaultEditor.onAction("app.model.select",()=>this.showModelSelector())',
       'this.defaultEditor.onAction("app.skill.mention",()=>{let editor=this.editor,cursor=editor.getCursor?.();if(!cursor||!editor.insertTextAtCursor||!editor.openAutocomplete)return;let line=editor.getText().split("\\n")[cursor.line]??"",left=line[cursor.col-1];editor.insertTextAtCursor(`${left&&!/\\s/.test(left)?" ":""}$skill:`);editor.openAutocomplete()}),this.defaultEditor.onAction("app.model.select",()=>this.showModelSelector())',
+    ],
+    [
+      'this.defaultEditor.onAction("app.history.search",async()=>',
+      'this.defaultEditor.onAction("app.fast.toggle",async()=>{try{await this.session.prompt("/fast")}catch(error3){this.showError(`Failed to toggle fast mode: ${error3 instanceof Error?error3.message:String(error3)}`)}}),this.defaultEditor.onAction("app.history.search",async()=>',
     ],
     [
       '{name:"model",description:"Select model (opens selector UI)"',
@@ -106,7 +114,7 @@ export function prepareNativeTui(senpiRoot) {
   if (!existsSync(manifestPath)) return
   const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   if (runtimeManifest.buildId.endsWith(SNAPSHOT_SUFFIX)) return
-  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui[12]$/, "") + SNAPSHOT_SUFFIX
+  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui[123]$/, "") + SNAPSHOT_SUFFIX
   const tempPath = `${manifestPath}.${process.pid}.tmp`
   writeFileSync(tempPath, `${JSON.stringify(runtimeManifest, null, 2)}\n`)
   renameSync(tempPath, manifestPath)
