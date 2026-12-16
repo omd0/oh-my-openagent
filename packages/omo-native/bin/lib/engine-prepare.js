@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { prepareCompileSafeEngine } from "./compile-safe-engine.js"
 import { LAUNCH_SPEC_FILENAME, normalizeLaunchSpecMode } from "./launch-spec-mode.js"
-import { prepareNativeTui } from "./native-tui-patch.js"
+import { nativeTuiPrepared, prepareNativeTui } from "./native-tui-patch.js"
 
 // Written inside the engine tree, so reinstalling or upgrading the engine drops it with the tree.
 export const ENGINE_PREPARED_STAMP = ".omo-engine-prepared"
@@ -18,7 +18,7 @@ export function writeEnginePreparedStamp(senpiRoot, omoVersion) {
 
 function isPreparedFor(senpiRoot, omoVersion) {
   const stamp = join(senpiRoot, ENGINE_PREPARED_STAMP)
-  return existsSync(stamp) && readFileSync(stamp, "utf8").trim() === omoVersion
+  return existsSync(stamp) && readFileSync(stamp, "utf8").trim() === omoVersion && nativeTuiPrepared(senpiRoot)
 }
 
 /**
@@ -57,8 +57,8 @@ export function ensureEnginePrepared({
     process.stderr.write(line)
   },
 }) {
-  if (isPreparedFor(senpiRoot, omoVersion)) return
   try {
+    if (isPreparedFor(senpiRoot, omoVersion)) return
     prepareInstalledEngine(senpiRoot)
     writeEnginePreparedStamp(senpiRoot, omoVersion)
   } catch (error) {

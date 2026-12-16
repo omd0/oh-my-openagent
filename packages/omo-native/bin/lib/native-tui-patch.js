@@ -3,18 +3,18 @@ import { join } from "node:path"
 
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
-const ENGINE_VERSION = "2026.12.5"
-const SNAPSHOT_SUFFIX = "-omo-native-tui4"
+const ENGINE_VERSION = "2026.12.16-5"
+const SNAPSHOT_SUFFIX = "-omo-native-tui5"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
-  "chunk-AG5S6S4X.js": [
+  "chunk-ETU563JH.js": [
     [
       "rawCtrl&&data===rawCtrl?!0:matchesKittySequence(data,codepoint,MODIFIERS.ctrl)",
       'key!=="m"&&rawCtrl&&data===rawCtrl?!0:matchesKittySequence(data,codepoint,MODIFIERS.ctrl)',
     ],
   ],
-  "chunk-V5VLZFC6.js": [
+  "chunk-RHQGWMQX.js": [
     ['"app.session.new":{defaultKeys:[]', '"app.session.new":{defaultKeys:"ctrl+n"'],
     ['"app.model.select":{defaultKeys:"ctrl+l"', '"app.model.select":{defaultKeys:["ctrl+l","ctrl+m"]'],
     ['"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+z"', '"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+shift+z"'],
@@ -28,13 +28,13 @@ const patches = {
       '"app.fast.toggle":{defaultKeys:"ctrl+shift+s",description:"Toggle fast mode"},"app.tools.expand":{defaultKeys:"ctrl+o"',
     ],
   ],
-  "chunk-QDSX2F2Z.js": [
+  "chunk-YJHAOGZJ.js": [
     [
       "getTipsEnabled(){return this.settings.tips??!0}",
       "setTipsEnabled(enabled){this.globalSettings.tips=enabled,this.settings.tips=enabled,this.markModified(\"tips\"),this.save()}getTipsEnabled(){return this.settings.tips??!0}",
     ],
   ],
-  "chunk-OAWGVKZT.js": [
+  "chunk-HYXVUH3Y.js": [
     [
       'custom:(factory,options)=>this.withUIPrompt("custom",void 0,()=>ui.custom(factory,options))',
       'custom:(factory,options)=>options?.lifecycleAttention===false?ui.custom(factory,options):this.withUIPrompt("custom",void 0,()=>ui.custom(factory,options))',
@@ -52,8 +52,8 @@ const patches = {
       '{name:"hide-tips",description:"Hide startup and working tips"},{name:"model",description:"Select model (opens selector UI)"',
     ],
     [
-      'if(text4==="/model"||text4.startsWith("/model "))',
-      'if(text4==="/hide-tips"){this.editor.setText(""),this.settingsManager.setTipsEnabled(!1),this.showStatus("Tips hidden");return}if(text4==="/model"||text4.startsWith("/model "))',
+      'if(text6==="/model"||text6.startsWith("/model "))',
+      'if(text6==="/hide-tips"){this.editor.setText(""),this.settingsManager.setTipsEnabled(!1),this.showStatus("Tips hidden");return}if(text6==="/model"||text6.startsWith("/model "))',
     ],
     [
       "function appendTipLine(container,tipLine){container.addChild(new Spacer(1));let tip=new Text(tipLine,1,0);return container.addChild(tip),tip}",
@@ -89,7 +89,14 @@ const patches = {
 
 export function prepareNativeTui(senpiRoot) {
   const manifest = join(senpiRoot, "package.json")
-  if (!existsSync(manifest) || JSON.parse(readFileSync(manifest, "utf8")).version !== ENGINE_VERSION) return
+  if (!existsSync(manifest)) return
+  const version = JSON.parse(readFileSync(manifest, "utf8")).version
+  if (version !== ENGINE_VERSION) {
+    if (existsSync(join(senpiRoot, "dist", "bundle", "runtime-manifest.json"))) {
+      throw new Error(`myomo TUI features are unavailable for Senpi ${version}; expected ${ENGINE_VERSION}`)
+    }
+    return
+  }
 
   const changes = Object.entries(patches).map(([name, replacements]) => {
     const path = join(senpiRoot, "dist", "bundle", "chunks", name)
@@ -114,8 +121,14 @@ export function prepareNativeTui(senpiRoot) {
   if (!existsSync(manifestPath)) return
   const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   if (runtimeManifest.buildId.endsWith(SNAPSHOT_SUFFIX)) return
-  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui[123]$/, "") + SNAPSHOT_SUFFIX
+  runtimeManifest.buildId = runtimeManifest.buildId.replace(/-omo-native-tui\d+$/, "") + SNAPSHOT_SUFFIX
   const tempPath = `${manifestPath}.${process.pid}.tmp`
   writeFileSync(tempPath, `${JSON.stringify(runtimeManifest, null, 2)}\n`)
   renameSync(tempPath, manifestPath)
+}
+
+export function nativeTuiPrepared(senpiRoot) {
+  const manifestPath = join(senpiRoot, "dist", "bundle", "runtime-manifest.json")
+  if (!existsSync(manifestPath)) return true
+  return JSON.parse(readFileSync(manifestPath, "utf8")).buildId.endsWith(SNAPSHOT_SUFFIX)
 }
