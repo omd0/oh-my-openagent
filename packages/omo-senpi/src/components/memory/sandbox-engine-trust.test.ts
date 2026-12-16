@@ -82,6 +82,7 @@ function spawnArgs(setup: ReturnType<typeof fixture>, env: NodeJS.ProcessEnv, ar
       transcript: setup.payload,
       persona: join(dirname(setup.worktree), "persona.md"),
       prompt: join(dirname(setup.worktree), "prompt.md"),
+      commitMessage: join(dirname(setup.worktree), "commit-message.txt"),
     },
   }
 }

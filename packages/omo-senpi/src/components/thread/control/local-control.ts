@@ -1,4 +1,5 @@
 import { callMutation } from "../../call-budget/call-deadline"
+import { largeTranscript, transcriptTooLarge } from "../local-read-failure"
 import { threadLink } from "../thread-link"
 import { routingId, sessionPort, summary } from "../tools/internals"
 import { threadRow } from "../tools/thread-row"
@@ -8,7 +9,14 @@ import type { ThreadSummary } from "../contracts"
 import { terminalClosesOnlyGracefully } from "./close-ladder"
 import { interruptOver } from "./interrupt"
 import { refusal } from "../refusal-texts"
-import { refuse, refuseWith, sessionModelState, SESSION_ONLY_THINKING_SCOPE, type SessionControl } from "./port"
+import {
+  refuse,
+  refuseWith,
+  sessionModelState,
+  sessionPermissionPreset,
+  SESSION_ONLY_THINKING_SCOPE,
+  type SessionControl,
+} from "./port"
 import { waitForTurnEnd } from "./wait-settled"
 
 const THINKING_LEVEL_UNSUPPORTED = "thinking_level_unsupported:"
@@ -17,7 +25,7 @@ const ARCHIVE_UNSUPPORTED = "unsupported:set_session_archived"
 
 /** A thread this device's endpoint holds, controlled through the endpoint that listed it (`sessionPort`). */
 export function createLocalControl(
-  options: ThreadToolSurfaceOptions,
+  options: Pick<ThreadToolSurfaceOptions, "host" | "waitTimers">,
   session: ThreadHostSession,
   threadId: string,
   title: string,
@@ -46,8 +54,9 @@ export function createLocalControl(
     },
     getAvailableModels: async () => ({ models: await port.getAvailableModels(routing), held: false }),
     getModelState: async () => sessionModelState(await port.getState(routing, threadId)),
-    setModel: async (provider, id) => {
-      const selected = await callMutation(port.setModel, routing, provider, id, threadId)
+    getPermissionPreset: async () => sessionPermissionPreset(await port.getState(routing, threadId)),
+    setModel: async (provider, id, options) => {
+      const selected = await callMutation(port.setModel, routing, provider, id, threadId, options?.effectId)
       return { provider: selected.provider, id: selected.id }
     },
     getAvailableThinkingLevels: () => port.getAvailableThinkingLevels(routing),
@@ -64,7 +73,11 @@ export function createLocalControl(
         )
       }
     },
-    getMessages: () => port.getMessages(routing),
+    readEntryPage: async (read) => port.readEntryPage?.(routing, read) ?? { kind: "unsupported" },
+    getMessages: async () => {
+      if (await largeTranscript(session.sessionPath)) throw refuseWith(transcriptTooLarge())
+      return port.getMessages(routing)
+    },
     waitSettled: async (timeoutMs, signal) => {
       const { watchSession } = port
       if (watchSession === undefined)

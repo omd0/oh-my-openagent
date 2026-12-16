@@ -1,6 +1,7 @@
 import { Type } from "typebox"
 
 import type { OmoSenpiComponent } from "../../extension/types"
+import { registerProjectModelProfileRpc, type ProjectModelProfileSession } from "./project-model-profile-rpc"
 import type { ModelProfileComponentOptions } from "./runtime"
 import type { ProfileToolInput } from "./session-profiles"
 
@@ -17,12 +18,29 @@ export function createModelProfileComponent(options: ModelProfileComponentOption
   return {
     name: "model-profile",
     register(pi, ctx) {
+      let rpcSession: ProjectModelProfileSession | undefined
+      registerProjectModelProfileRpc(pi, () => rpcSession)
       let runtime: Promise<ReturnType<typeof import("#omo-model-profile-runtime")["createModelProfileRuntime"]>> | undefined
       const load = () => runtime ??= import("#omo-model-profile-runtime").then(
         ({ createModelProfileRuntime }) => createModelProfileRuntime(pi, ctx, options),
       )
-      pi.on("session_start", async (payload, eventCtx) => (await load()).start(payload, eventCtx))
-      pi.on("session_shutdown", async () => (await runtime)?.shutdown())
+      pi.on("session_start", async (payload, eventCtx) => {
+        const context = typeof eventCtx === "object" && eventCtx !== null ? eventCtx : undefined
+        const eventCwd: unknown = context === undefined ? undefined : Reflect.get(context, "cwd")
+        const cwd = pi.cwd ?? (typeof eventCwd === "string" ? eventCwd : process.cwd())
+        rpcSession = {
+          cwd,
+          isProjectTrusted: () => {
+            const check: unknown = context === undefined ? undefined : Reflect.get(context, "isProjectTrusted")
+            return typeof check === "function" && Reflect.apply(check, context, []) === true
+          },
+        }
+        await (await load()).start(payload, eventCtx)
+      })
+      pi.on("session_shutdown", async () => {
+        rpcSession = undefined
+        await (await runtime)?.shutdown()
+      })
       if (pi.sessionKind === "worker") return
       pi.on("input", async (payload, eventCtx) => (await load()).input(payload, eventCtx))
       pi.registerCommand("profile", {

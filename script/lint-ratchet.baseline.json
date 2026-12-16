@@ -1177,7 +1177,7 @@
     "typescript/no-non-null-assertion": 1
   },
   "packages/omo-senpi/src/components/init-deep-advisor/component.test.ts": {
-    "typescript/no-non-null-assertion": 3
+    "typescript/no-non-null-assertion": 2
   },
   "packages/omo-senpi/src/components/init-deep-advisor/coverage.test.ts": {
     "typescript/no-non-null-assertion": 15
@@ -1960,9 +1960,6 @@
   },
   "packages/senpi-task/src/runners/rpc/handle-detached.test.ts": {
     "omo-testing/no-flake-masking": 1
-  },
-  "packages/senpi-task/src/runners/rpc/terminate.test.ts": {
-    "typescript/no-non-null-assertion": 2
   },
   "packages/senpi-task/src/store/record-parse-v1.test.ts": {
     "typescript/no-non-null-assertion": 4

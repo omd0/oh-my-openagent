@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
@@ -306,9 +306,23 @@ describe("rpc directory permissions", () => {
       const rpcDir = statSync(join(agentDir, "rpc"))
       expect({ isDirectory: rpcDir.isDirectory(), groupOrWorldWrite: rpcDir.mode & 0o022 })
         .toEqual({ isDirectory: true, groupOrWorldWrite: 0 })
+      expect(rpcDir.mode & 0o777).toBe(0o700)
       if (creator === "store-index") {
         expect(Object.keys(readTaskStoreIndex(taskStoreIndexPath(agentDir)).stores)).toEqual([resolve("/p1/.omo/senpi-task")])
       }
     })
   }
+  posixHostRunnerTest("#given an rpc/ dir that already exists 0775 #when a store is admitted #then its mode is left for the key check to refuse", async () => {
+    // given
+    const agentDir = mkdtempSync(join(tmpdir(), "omo-12194-"))
+    dirs.push(agentDir)
+    mkdirSync(join(agentDir, "rpc"))
+    chmodSync(join(agentDir, "rpc"), 0o775)
+
+    // when
+    await registerStoreIndex({ indexPath: taskStoreIndexPath(agentDir), storeDir: "/stores/a", now: () => 1 })
+
+    // then
+    expect(statSync(join(agentDir, "rpc")).mode & 0o777).toBe(0o775)
+  })
 })

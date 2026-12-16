@@ -19,6 +19,7 @@ import { isBusyError, Sql, type SqliteConnection, type SqlRow } from "./sql"
 import { readTargetBacklogs } from "./backlog"
 import { transferBacklog, type BacklogTransferRequest } from "./store-backlog-transfer"
 import * as ops from "./store-ops"
+import { holdQueued, rereserveTurn } from "./turn-reservation"
 import * as receipts from "./store-tool-receipts"
 import * as ownership from "./store-ownership"
 import { StoreExtensions } from "./store-extension-ops"
@@ -577,8 +578,7 @@ async function endWake(
 }
 
 function isGated(ctx: ops.StoreContext, request: Timed<WokenSessionKey>): boolean {
-  const row = selectWokenRow(ctx, request.durable_id)
-  return row?.state === "opening" && row.lease_expires_at !== null && row.lease_expires_at > request.now
+  return ops.openingGated(ctx, request.durable_id, request.now)
 }
 
 function listWoken(ctx: ops.StoreContext): WokenSessionRow[] {
@@ -975,6 +975,10 @@ async function dispatchOp(ctx: ops.StoreContext, op: string, args: unknown): Pro
       return await ops.recordOutcome(ctx, args as Parameters<typeof ops.recordOutcome>[1])
     case "refuse_queued":
       return await ops.refuseQueued(ctx, args as Parameters<typeof ops.refuseQueued>[1])
+    case "hold_queued":
+      return await holdQueued(ctx, args as Parameters<typeof holdQueued>[1])
+    case "rereserve_turn":
+      return await rereserveTurn(ctx, args as Parameters<typeof rereserveTurn>[1])
     case "refuse_returned":
       return await ops.refuseReturned(ctx, args as Parameters<typeof ops.refuseReturned>[1])
     case "complete_receipt":

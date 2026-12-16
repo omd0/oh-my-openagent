@@ -90,7 +90,7 @@ export declare const OMO_CODE_REGISTRY: {
     readonly foreign_live_owner: {
         readonly next_action: "Call threads.locate; the thread is live under another owner, so act through that owner.";
     };
-    readonly host_unavailable: {
+    readonly device_unavailable: {
         readonly next_action: "Call deviceService.status or daemon.status to see why, then retry.";
     };
     readonly idempotency_conflict: {
@@ -215,6 +215,9 @@ export declare const OMO_CODE_REGISTRY: {
     };
     readonly not_creator: {
         readonly next_action: "Only the thread's opener (its created_by in threads.list) can do this; act without mine, or from the thread that opened it.";
+    };
+    readonly not_applied: {
+        readonly next_action: "Not in effect; safe to repeat.";
     };
     readonly not_resumable: {
         readonly next_action: "Call threads.get for the thread's state; open it again with threads.create before controlling it.";

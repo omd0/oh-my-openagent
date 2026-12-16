@@ -51,6 +51,7 @@ import { isClaimantDead, sameProcess } from "./process-identity"
 import { deleteExpiredReceipt, sweepRetentionIfDue } from "./store-retention"
 import { resultFromRow } from "./result"
 import { isProvenance } from "./provenance-record"
+import { NOTE_TURN_ISSUED_SQL, reserveTurn, turnFloor } from "./turn-reservation"
 import {
   isDevBuildRuntime,
   isSharedAgentDir,
@@ -133,6 +134,7 @@ const DELIVERY_COLUMNS = [
   "verbatim_text",
   "verbatim_display_text",
   "collapse_key",
+  "reserved_turn_epoch",
 ] as const
 
 const DURABLE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
@@ -178,6 +180,7 @@ function rowFrom(record: SqlRow): DeliveryRow {
     verbatim_text: nullableString(record.verbatim_text),
     verbatim_display_text: nullableString(record.verbatim_display_text),
     collapse_key: nullableString(record.collapse_key),
+    reserved_turn_epoch: nullableNumber(record.reserved_turn_epoch),
   }
 }
 
@@ -455,6 +458,7 @@ export function insertDelivery(ctx: StoreContext, row: DeliveryRow): void {
       row.verbatim_text ?? null,
       row.verbatim_display_text ?? null,
       row.collapse_key ?? null,
+      row.reserved_turn_epoch ?? null,
     ],
   )
 }
@@ -849,6 +853,7 @@ export async function enqueue(
       verbatim_text: intakeFields?.verbatim_text ?? null,
       verbatim_display_text: intakeFields?.verbatim_display_text ?? null,
       collapse_key: request.collapse_key ?? null,
+      reserved_turn_epoch: request.mode === "follow_up" ? reserveTurn(ctx, request.target_durable_id) : null,
     }
     insertDelivery(ctx, row)
     const position = queuePosition(ctx, row)
@@ -1406,8 +1411,9 @@ export async function reconcile(ctx: StoreContext, request: ReconcileRequest): P
       const state = ctx.sql.one(["state"], "SELECT state FROM deliveries WHERE delivery_id = ?", [name])?.state
       if (state !== "queued") unlinkMarker(ctx, target, name)
     }
+    if ((request.turn_epoch ?? 0) > 0) write(ctx, NOTE_TURN_ISSUED_SQL, [target, target, request.turn_epoch ?? 0])
     const queued = selectRows(ctx, "target_durable_id = ? AND state = 'queued'", [target], "seq")
-    return { queued, transitions, dual_runtime: dual }
+    return { queued, transitions, dual_runtime: dual, ...turnFloor(ctx, target) }
   })
 }
 
@@ -1415,6 +1421,20 @@ export async function claim(ctx: StoreContext, request: ClaimRequest): Promise<C
   return await transaction(ctx, "claim", (): ClaimOutcome => {
     const row = selectRow(ctx, request.delivery_id)
     if (row === undefined || row.state !== "queued") return { kind: "lost", state: row?.state ?? null }
+    // Registration and opening can both change after the pass's read. Check under the claim's
+    // write lock, leaving the marker and attempt count untouched for the rightful receiver.
+    if (request.incarnation !== undefined) {
+      const owner = ctx.sql.one(
+        ["incarnation", "endpoint_socket"],
+        "SELECT incarnation, endpoint_socket FROM session_meta WHERE durable_id = ?",
+        [row.target_durable_id],
+      )
+      // Legacy discovery has no published incarnation. A cleared endpoint retains its incarnation.
+      if (owner?.incarnation != null && (owner.incarnation !== request.incarnation || owner.endpoint_socket === null))
+        return { kind: "lost", state: row.state }
+      if (openingGated(ctx, row.target_durable_id, request.now))
+        return { kind: "lost", state: row.state, reason: "opening" }
+    }
     if (row.expires_at <= request.now) {
       transition(ctx, row, "refused", request.now, { reason: "expired" })
       unlinkMarker(ctx, row.target_durable_id, row.delivery_id)
@@ -1428,6 +1448,16 @@ export async function claim(ctx: StoreContext, request: ClaimRequest): Promise<C
     unlinkMarker(ctx, row.target_durable_id, row.delivery_id)
     return { kind: "claimed", row: selectRow(ctx, request.delivery_id) as DeliveryRow }
   })
+}
+
+export function openingGated(ctx: StoreContext, target: string, now: number): boolean {
+  return (
+    ctx.sql.one(
+      ["durable_id"],
+      "SELECT durable_id FROM woken_sessions WHERE durable_id = ? AND state = 'opening' AND lease_expires_at > ?",
+      [target, now],
+    ) !== undefined
+  )
 }
 
 export async function recordOutcome(ctx: StoreContext, request: RecordOutcomeRequest): Promise<ClaimOutcome> {

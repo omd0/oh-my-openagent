@@ -35,6 +35,8 @@ interface AgentWidgetRenderOptions {
   loaderStyle?: LoaderStyle;
   /** RPC snapshots use a static running frame and never start an animation. */
   animate?: boolean;
+  /** Optional shared spinner frame for running task rows. */
+  runningIcon?: string;
   /** Minimal line is a session collapse of full: Left steps back to full, not the browser. */
   expandHint?: boolean;
   /** Additive (see PROVENANCE.md): applied to each thread row after its width is fitted. */
@@ -78,6 +80,7 @@ function agentLine(
   nerdFontIcons: boolean,
   animate: boolean,
   loaderStyle: LoaderStyle,
+  runningIcon: string | undefined,
 ): string {
   const thread = row.thread;
   const badge = agentTypeBadge(
@@ -86,7 +89,9 @@ function agentLine(
     theme,
     thread.icon,
     nerdFontIcons,
-    agentProgressIcon(thread, nerdFontIcons, Date.now(), animate, loaderStyle),
+    (thread.state === "starting" || thread.state === "running") && runningIcon !== undefined
+      ? runningIcon
+      : agentProgressIcon(thread, nerdFontIcons, Date.now(), animate, loaderStyle),
   );
   // Identity always paints; the live verb/tool, the routing target and the measured facts follow it
   // as optional segments. The right column keeps the clock and spend, so the left side truncates first.
@@ -162,6 +167,7 @@ export function renderAgentTree(
     nerdFontIcons = false,
     animate = true,
     loaderStyle = "circle",
+    runningIcon,
     decorate,
   }: AgentWidgetRenderOptions = {},
 ): string[] {
@@ -189,7 +195,7 @@ export function renderAgentTree(
       lines.push(placeholderLine(row, columns, theme));
       continue;
     }
-    const line = agentLine(row as AgentStatusRow, columns, theme, nerdFontIcons, animate, loaderStyle);
+    const line = agentLine(row as AgentStatusRow, columns, theme, nerdFontIcons, animate, loaderStyle, runningIcon);
     lines.push(decorate ? decorate(row.thread, line, columns) : line);
   }
   lines.push(agentWidgetStatus(live, omitted, columns, theme, showBrowserHint));

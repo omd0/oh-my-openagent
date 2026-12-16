@@ -428,7 +428,7 @@ describe("createModelProfileComponent", () => {
     expect(appliedContent(pi)).toContain("anthropic/claude-fable-5-1 xhigh")
   })
 
-  test("#given geeky-normal with GPT-6 Astra beside the Sol tiers #when the session starts #then gpt-6.2-astra medium is applied", async () => {
+  test("#given geeky-normal with GPT-6.2 Astra beside the Sol tiers #when the session starts #then gpt-6.2-astra medium is applied", async () => {
     const { pi, start } = harness({ model_profile: "geeky-normal" }, [
       ASTRA,
       SOL_61,
@@ -445,7 +445,7 @@ describe("createModelProfileComponent", () => {
     expect(appliedContent(pi)).toContain("**NOT RECOMMENDED FOR WRITING OR EVERYDAY WORK.**")
   })
 
-  test("#given geeky-normal without GPT-6 Astra, with GPT-6.1 Sol Fast and GPT-6.1 Sol connected #when the session starts #then gpt-6.2-sol-fast medium is applied", async () => {
+  test("#given geeky-normal without GPT-6.2 Astra, with GPT-6.2 Sol Fast and GPT-6.2 Sol connected #when the session starts #then gpt-6.2-sol-fast medium is applied", async () => {
     const { pi, start } = harness({ model_profile: "geeky-normal" }, [SOL_61, SOL_61_FAST, SOL_56_COPILOT, UNRELATED])
 
     await start(STARTUP)
@@ -455,7 +455,7 @@ describe("createModelProfileComponent", () => {
     expect(appliedContent(pi)).toContain("chatgpt-subscription/gpt-6.2-sol-fast medium")
   })
 
-  test("#given geeky-normal with neither GPT-6 Astra nor the GPT-6.1 Sol Fast tier #when the session starts #then plain gpt-6.2-sol medium is applied", async () => {
+  test("#given geeky-normal with neither GPT-6.2 Astra nor the GPT-6.2 Sol Fast tier #when the session starts #then plain gpt-6.2-sol medium is applied", async () => {
     const { pi, start } = harness({ model_profile: "geeky-normal" }, [SOL_56_COPILOT, SOL_61, UNRELATED])
 
     await start(STARTUP)
@@ -841,7 +841,7 @@ describe("createModelProfileComponent", () => {
       authFailed: [{ provider: "chatgpt-subscription", model: "gpt-6.2-astra", reason: "credentials" }],
     },
   ])(
-    "#given geeky-normal with the subscription and the OpenAI API lane and $kind #when the session starts #then the expected lane serves GPT-6 Astra",
+    "#given geeky-normal with the subscription and the OpenAI API lane and $kind #when the session starts #then the expected lane serves GPT-6.2 Astra",
     async ({ custom, broken, applied, authFailed }) => {
       const probe = authProbe({ custom, broken })
       const { pi, start } = harness({ model_profile: "geeky-normal" }, [ASTRA, API_ASTRA], probe.getAuth)
@@ -875,7 +875,9 @@ describe("createModelProfileComponent", () => {
 
       // The diagnosable fingerprint is the contract (candidate + error class/code + transport code),
       // not the sentence around it; the raw message must not leak.
-      const kept = logs.filter((line) => line.startsWith("warn:") && line.includes("chatgpt-subscription/gpt-6.2-astra"))
+      const kept = logs.filter(
+        (line) => line.startsWith("warn:") && line.includes("chatgpt-subscription/gpt-6.2-astra"),
+      )
       expect(kept).toHaveLength(lines)
       for (const line of kept) {
         expect(line).toContain("OAuthRefreshUnavailableError/oauth")

@@ -23,7 +23,7 @@ Package-specific tests remain beside package source.
 - Full root `bun test` includes this tree through the root Bun configuration.
 - Hashline's heavy `test-edit-ops.ts`, `test-edge-cases.ts`, and `test-multi-model.ts` do not match Bun's `*.test.ts` discovery.
 - Only its self-contained environment parser test enters normal discovery; preserve the separate lockfile and headless entry rather than adding it to root preload.
-- Freshness tests compare source-derived output with generated artifacts; regenerate the artifact rather than editing expected values.
+- Config schemas in assets are written by the release; freshness tests validate docs and examples against the generated schema.
 - Allowed instruction-adjacent assertions cover machine-consumed fields/sentinels/tool names, byte or shipped-copy equality, and observable runtime parsing/routing/dispatch/state/security/input propagation.
 
 ## HASHLINE ISOLATION

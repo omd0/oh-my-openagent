@@ -67,6 +67,7 @@ const REMOTE: SurfaceExits = {
       "model_not_found",
       "name_conflict",
       "not_a_machine_device",
+      "not_applied",
       "not_creator",
       "not_editable_here",
       "not_found",
@@ -107,7 +108,7 @@ const REMOTE: SurfaceExits = {
     ],
   },
   rules: [
-    { code: "host_unavailable", exit: 3 },
+    { code: "device_unavailable", exit: 3 },
     { code: "device_service_unavailable", exit: 3 },
     { code: "signed_out", exit: 3 },
     { code: "relay_requires_paid_plan", exit: 3 },
