@@ -4,7 +4,7 @@ import { join } from "node:path"
 // Senpi owns these TUI actions and has no extension seam for its built-in tips.
 // These anchors belong to the exact engine pinned by omo-native.
 const ENGINE_VERSION = "2026.12.16-5"
-const SNAPSHOT_SUFFIX = "-omo-native-tui5"
+const SNAPSHOT_SUFFIX = "-omo-native-tui6"
 const TIPS_VISIBLE = 'this.options.tuiMode!=="fullscreen"&&this.settingsManager.getTipsEnabled()'
 
 const patches = {
@@ -17,8 +17,14 @@ const patches = {
   "chunk-RHQGWMQX.js": [
     ['"app.session.new":{defaultKeys:[]', '"app.session.new":{defaultKeys:"ctrl+n"'],
     ['"app.model.select":{defaultKeys:"ctrl+l"', '"app.model.select":{defaultKeys:["ctrl+l","ctrl+m"]'],
-    ['"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+z"', '"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+shift+z"'],
-    ['defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?"alt+z":"ctrl+-"', 'defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?["ctrl+z","alt+z"]:["ctrl+z","ctrl+-"]'],
+    [
+      '"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+z"',
+      '"app.suspend":{defaultKeys:process.platform==="win32"?[]:"ctrl+shift+z"',
+    ],
+    [
+      'defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?"alt+z":"ctrl+-"',
+      'defaultKeys:process.platform==="win32"?"ctrl+z":windowsKeybindings?["ctrl+z","alt+z"]:["ctrl+z","ctrl+-"]',
+    ],
     [
       '"app.history.search":{defaultKeys:"ctrl+r"',
       '"app.skill.mention":{defaultKeys:"ctrl+/",description:"Mention a skill"},"app.history.search":{defaultKeys:"ctrl+r"',
@@ -31,7 +37,7 @@ const patches = {
   "chunk-YJHAOGZJ.js": [
     [
       "getTipsEnabled(){return this.settings.tips??!0}",
-      "setTipsEnabled(enabled){this.globalSettings.tips=enabled,this.settings.tips=enabled,this.markModified(\"tips\"),this.save()}getTipsEnabled(){return this.settings.tips??!0}",
+      'setTipsEnabled(enabled){this.globalSettings.tips=enabled,this.settings.tips=enabled,this.markModified("tips"),this.save()}getTipsEnabled(){return this.settings.tips??!0}',
     ],
   ],
   "chunk-HYXVUH3Y.js": [
@@ -83,6 +89,32 @@ const patches = {
     [
       "resolveTurnWorkingTip(){return this.turnWorkingTip.resolve(",
       `resolveTurnWorkingTip(){if(!(${TIPS_VISIBLE}))return;return this.turnWorkingTip.resolve(`,
+    ],
+    [
+      "ToolExecutionImages=class extends Container{constructor(onAsyncChange){super(),this.imagesKey=nextImagesKey++,this.resultGeneration=0",
+      "ToolExecutionImages=class extends Container{constructor(onAsyncChange,getLabel){super(),this.getLabel=getLabel,this.imagesKey=nextImagesKey++,this.resultGeneration=0",
+    ],
+    [
+      "this.addImageComponent(new Image(imageData,",
+      'let label=this.getLabel();label&&this.addImageComponent(new Text(theme.fg("toolOutput",sanitizeTerminalLabel(label)),0,0)),this.addImageComponent(new Image(imageData,',
+    ],
+    [
+      "this.images=new ToolExecutionImages(()=>{this.invalidateRenderCache(),this.ui.requestRender()})",
+      'this.images=new ToolExecutionImages(()=>{this.invalidateRenderCache(),this.ui.requestRender()},()=>this.identity.toolName==="read"&&typeof this.args?.path==="string"?this.args.path:void 0)',
+    ],
+  ],
+  "session-worker.js": [
+    [
+      "ToolExecutionImages=class extends Container{constructor(onAsyncChange){super(),this.imagesKey=nextImagesKey++,this.resultGeneration=0",
+      "ToolExecutionImages=class extends Container{constructor(onAsyncChange,getLabel){super(),this.getLabel=getLabel,this.imagesKey=nextImagesKey++,this.resultGeneration=0",
+    ],
+    [
+      "this.addImageComponent(new Image(imageData,",
+      'let label=this.getLabel();label&&this.addImageComponent(new Text(theme.fg("toolOutput",sanitizeTerminalLabel(label)),0,0)),this.addImageComponent(new Image(imageData,',
+    ],
+    [
+      "this.images=new ToolExecutionImages(()=>{this.invalidateRenderCache(),this.ui.requestRender()})",
+      'this.images=new ToolExecutionImages(()=>{this.invalidateRenderCache(),this.ui.requestRender()},()=>this.identity.toolName==="read"&&typeof this.args?.path==="string"?this.args.path:void 0)',
     ],
   ],
 }
